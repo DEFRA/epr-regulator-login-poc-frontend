@@ -16,6 +16,7 @@ import { contentSecurityPolicy } from './plugins/content-security-policy.js'
 import { metrics } from '@defra/cdp-metrics'
 import { cookieConsent } from '#/server/plugins/cookie-consent.js'
 import { entraAuth } from '#/server/plugins/entra-auth.js'
+import { accessGuard } from '#/server/plugins/access-guard.js'
 import { csrf } from '#/server/plugins/csrf.js'
 
 export async function createServer() {
@@ -67,6 +68,7 @@ export async function createServer() {
     Scooter,
     csrf,
     entraAuth,
+    accessGuard,
     cookieConsent,
     router // Register all the controllers/routes defined in src/server/router.js
   ])

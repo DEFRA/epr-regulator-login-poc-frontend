@@ -223,11 +223,12 @@ It is designed to encourage use and re-use of information freely and flexibly, w
 
 ## Entra ID sign-in proof of concept (ELSP-486 / AMCR-540)
 
-Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out); the access and refresh tokens are not kept.
+Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. Every route needs a signed-in user with the required app role unless it is on the public list in `src/server/plugins/access-guard.js` (an `onPreHandler` hook, so a page added later is protected by default). The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out); the access and refresh tokens are not kept.
 
 | Path                                     | Auth                                  | What                                                |
 | ---------------------------------------- | ------------------------------------- | --------------------------------------------------- |
 | `/`                                      | open                                  | sign-in button                                      |
+| `/about`, `/cookies`, `/health`          | open                                  | public pages                                        |
 | `/claims`                                | signed in, with the required app role | claims and roles; 403 page if the role is missing   |
 | `/signin-oidc`, `/logout`, `/signed-out` | -                                     | sign-in start/callback, Entra sign-out, return page |
 
