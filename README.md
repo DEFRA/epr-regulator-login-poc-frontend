@@ -225,23 +225,24 @@ It is designed to encourage use and re-use of information freely and flexibly, w
 
 Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out); the access and refresh tokens are not kept.
 
-| Path                                     | Auth      | What                                                |
-| ---------------------------------------- | --------- | --------------------------------------------------- |
-| `/`                                      | open      | sign-in button                                      |
-| `/claims`                                | signed in | claims and roles                                    |
-| `/signin-oidc`, `/logout`, `/signed-out` | -         | sign-in start/callback, Entra sign-out, return page |
+| Path                                     | Auth                                  | What                                                |
+| ---------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| `/`                                      | open                                  | sign-in button                                      |
+| `/claims`                                | signed in, with the required app role | claims and roles; 403 page if the role is missing   |
+| `/signin-oidc`, `/logout`, `/signed-out` | -                                     | sign-in start/callback, Entra sign-out, return page |
 
-| Variable                         | Notes                                                                                                                              |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_BASE_URL`                   | public URL; redirect URI is `<base>/signin-oidc`, post-logout `<base>/signed-out`                                                  |
-| `ENTRA_ID_AUTHORITY`             | `https://login.microsoftonline.com/<tenant id>`                                                                                    |
-| `ENTRA_ID_CLIENT_ID`             | app registration                                                                                                                   |
-| `CLAIMS_BLUR`                    | `true` (default) blurs personal and identifying claim values on `/claims` for demos; set `false` to show them                      |
-| `ENTRA_ID_API_SCOPE`             | `api://<client id>/.default`; the roles section and the access token claims are read from the access token, which needs this scope |
-| `ENTRA_ID_CREDENTIAL_TYPE`       | `federated` (default, CDP) or `secret` (local only)                                                                                |
-| `FEDERATED_CREDENTIALS_AUDIENCE` | audience of the federated credential (default `epr-regulator-login-poc-frontend`)                                                  |
-| `ENTRA_ID_CLIENT_SECRET`         | local only                                                                                                                         |
-| `SESSION_COOKIE_PASSWORD`        | 32+ chars. A CDP **secret** (portal, Secrets tab), never in cdp-app-config                                                         |
+| Variable                         | Notes                                                                                                                                                                                                                                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_BASE_URL`                   | public URL; redirect URI is `<base>/signin-oidc`, post-logout `<base>/signed-out`                                                                                                                                                                                                   |
+| `ENTRA_ID_AUTHORITY`             | `https://login.microsoftonline.com/<tenant id>`                                                                                                                                                                                                                                     |
+| `ENTRA_ID_CLIENT_ID`             | app registration                                                                                                                                                                                                                                                                    |
+| `CLAIMS_BLUR`                    | `true` (default) blurs personal and identifying claim values on `/claims` for demos; set `false` to show them                                                                                                                                                                       |
+| `ENTRA_ID_REQUIRED_ROLE`         | app role needed to see `/claims` (default `Platform.Demo.User`); empty turns the check off. Without it a signed-in user gets a 403 page that names the role. Roles are read at sign in, so a removed role applies after the session ends (4 hours by default) or the user signs out |
+| `ENTRA_ID_API_SCOPE`             | `api://<client id>/.default`; the roles section and the access token claims are read from the access token, which needs this scope. Required if `ENTRA_ID_REQUIRED_ROLE` is set, otherwise no roles arrive and every user gets a 403                                                |
+| `ENTRA_ID_CREDENTIAL_TYPE`       | `federated` (default, CDP) or `secret` (local only)                                                                                                                                                                                                                                 |
+| `FEDERATED_CREDENTIALS_AUDIENCE` | audience of the federated credential (default `epr-regulator-login-poc-frontend`)                                                                                                                                                                                                   |
+| `ENTRA_ID_CLIENT_SECRET`         | local only                                                                                                                                                                                                                                                                          |
+| `SESSION_COOKIE_PASSWORD`        | 32+ chars. A CDP **secret** (portal, Secrets tab), never in cdp-app-config                                                                                                                                                                                                          |
 
 Non-secret values go in `cdp-app-config/services/epr-regulator-login-poc-frontend/dev/epr-regulator-login-poc-frontend.env` (or `defaults.env` for all environments). Redeploy after changing config or secrets.
 
@@ -276,7 +277,11 @@ sequenceDiagram
     App->>App: Validate ID token, read claims and roles (session keeps claims and the ID token only)
     App-->>User: 302 /claims (session cookie set)
     User->>App: GET /claims
-    App-->>User: 200 page listing the user's claims and roles
+    alt user holds the required role
+        App-->>User: 200 page listing the user's claims and roles
+    else role missing
+        App-->>User: 403 page naming the required role
+    end
 
     Note over User,App: Sign out
     User->>App: GET /logout

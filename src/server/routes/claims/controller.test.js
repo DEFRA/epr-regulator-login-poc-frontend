@@ -52,6 +52,78 @@ describe('#claimsController', () => {
     expect(headers.location).toBe('/signin-oidc')
   })
 
+  test('Users without the required role get a 403 that names the role', async () => {
+    server.plugins['hapi-auth-oidc'].oidc.callback = vi.fn(async () => ({
+      accessToken: fakeJwt({ roles: ['Some.Other.Role'] }),
+      claims: { name: 'Test User' }
+    }))
+    const cookie = await signIn()
+
+    const response = await server.inject({
+      url: '/claims',
+      headers: { cookie }
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.payload).toContain('You do not have access')
+    expect(response.payload).toContain('Platform.Demo.User')
+    expect(response.payload).toContain('class="govuk-link" href="/logout"')
+    expect(response.payload).not.toContain('Access token claims')
+    expect(response.payload).not.toContain('Test User')
+  })
+
+  test('Users with no roles at all get a 403', async () => {
+    server.plugins['hapi-auth-oidc'].oidc.callback = vi.fn(async () => ({
+      accessToken: fakeJwt({}),
+      claims: { name: 'Test User' }
+    }))
+    const cookie = await signIn()
+
+    const response = await server.inject({
+      url: '/claims',
+      headers: { cookie }
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.payload).not.toContain('Access token claims')
+  })
+
+  test('Users get a 403 when the app asks for no API scope, as no roles can arrive', async () => {
+    const reset = setConfig({ 'auth.entraId.apiScope': '' })
+    try {
+      const cookie = await signIn()
+
+      const response = await server.inject({
+        url: '/claims',
+        headers: { cookie }
+      })
+
+      expect(response.statusCode).toBe(403)
+    } finally {
+      reset()
+    }
+  })
+
+  test('The role check is off when ENTRA_ID_REQUIRED_ROLE is empty', async () => {
+    const reset = setConfig({ 'auth.entraId.requiredRole': '' })
+    try {
+      server.plugins['hapi-auth-oidc'].oidc.callback = vi.fn(async () => ({
+        accessToken: fakeJwt({}),
+        claims: { name: 'Test User' }
+      }))
+      const cookie = await signIn()
+
+      const response = await server.inject({
+        url: '/claims',
+        headers: { cookie }
+      })
+
+      expect(response.statusCode).toBe(200)
+    } finally {
+      reset()
+    }
+  })
+
   test('Lists the claims and the roles for a signed-in user', async () => {
     const cookie = await signIn()
 
