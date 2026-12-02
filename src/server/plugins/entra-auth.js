@@ -34,6 +34,13 @@ export function missingEntraSettings() {
   return missing.length ? [...missing, ...baseUrlProblem()] : baseUrlProblem()
 }
 
+export function roleCheckProblem() {
+  const entra = config.get('auth.entraId')
+  return entra.requiredRole && !entra.apiScope
+    ? 'ENTRA_ID_REQUIRED_ROLE is set but ENTRA_ID_API_SCOPE is not, so no roles reach the app and every user will get a 403'
+    : null
+}
+
 function authProvider() {
   const entra = config.get('auth.entraId')
   if (entra.credentialType === 'secret') {
@@ -64,6 +71,11 @@ export const entraAuth = {
           `Entra ID is not configured, sign-in will not work until these are set: ${missing.join(', ')}`
         )
         return
+      }
+
+      const roleProblem = roleCheckProblem()
+      if (roleProblem) {
+        server.logger.warn(roleProblem)
       }
 
       const { authority, clientId } = config.get('auth.entraId')
