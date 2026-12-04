@@ -37,7 +37,10 @@ export function context(request) {
     googleTagManagerKey,
     breadcrumbs: [],
     navigation: buildNavigation(request),
-    sessionTimeout: timeoutForPage(request?.yar),
+    sessionTimeout: timeoutForPage(
+      request?.yar,
+      request?.app?.sessionRenewed === true
+    ),
     getAssetPath(asset) {
       if (!config.get('isProduction')) {
         return `${assetPath}/${asset}`

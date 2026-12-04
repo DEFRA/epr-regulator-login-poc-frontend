@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest'
 
 import {
   formatDuration,
+  isNavigationTarget,
   newlyReachedMilestone,
+  shouldKeepAlive,
   toSafeRelativeUrl
 } from './session-timeout.js'
 
@@ -32,5 +34,44 @@ describe('#sessionTimeout client', () => {
     expect(newlyReachedMilestone(58, announced)).toBe(false)
     expect(newlyReachedMilestone(9, announced)).toBe(true)
     expect(newlyReachedMilestone(8, announced)).toBe(false)
+  })
+
+  describe('keep-alive on activity', () => {
+    const base = {
+      now: 100000,
+      lastContact: 30000,
+      intervalMs: 60000,
+      warningShown: false,
+      extending: false,
+      final: false
+    }
+
+    test('Sends one once the interval has passed', () => {
+      expect(shouldKeepAlive(base)).toBe(true)
+      expect(shouldKeepAlive({ ...base, now: 89999 })).toBe(false)
+    })
+
+    test.each(['warningShown', 'extending', 'final'])(
+      'Does not send while %s',
+      (flag) => {
+        expect(shouldKeepAlive({ ...base, [flag]: true })).toBe(false)
+      }
+    )
+  })
+
+  describe('navigation clicks', () => {
+    const inside = (selectorMatches) => ({
+      closest: (selector) => (selectorMatches ? { selector } : null)
+    })
+
+    test('A click on a link, form or submit button is about to navigate', () => {
+      expect(isNavigationTarget(inside(true))).toBe(true)
+    })
+
+    test('Other targets count as activity', () => {
+      expect(isNavigationTarget(inside(false))).toBe(false)
+      expect(isNavigationTarget(undefined)).toBe(false)
+      expect(isNavigationTarget({})).toBe(false)
+    })
   })
 })

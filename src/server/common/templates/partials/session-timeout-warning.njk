@@ -5,6 +5,9 @@
         aria-describedby="session-timeout-warning-description"
         data-warning-after-ms="{{ sessionTimeout.warningAfterMs }}"
         data-expire-after-ms="{{ sessionTimeout.expireAfterMs }}"
+        data-keep-alive-ms="{{ sessionTimeout.keepAliveMs }}"
+        data-renewed="{{ 'true' if sessionTimeout.renewed else 'false' }}"
+        data-final="{{ 'true' if sessionTimeout.final else 'false' }}"
         data-extend-url="{{ sessionTimeout.extendUrl }}"
         data-expired-url="{{ sessionTimeout.expiredUrl }}"
         data-crumb="{{ crumb }}">
@@ -14,9 +17,9 @@
   <div class="govuk-notification-banner__content">
     <p class="govuk-body" id="session-timeout-warning-description">
       You will be signed out in
-      <strong id="session-timeout-countdown"></strong>
-      unless you stay signed in.
+      <strong id="session-timeout-countdown"></strong><span id="session-timeout-stay-text"> unless you stay signed in</span>.
     </p>
+    <p class="govuk-body" id="session-timeout-final" hidden>You have reached the longest a session can last. You will need to sign in again.</p>
     <span id="session-timeout-countdown-announcement" class="govuk-visually-hidden" aria-live="polite"></span>
     <div class="govuk-button-group">
       <button type="button" id="session-timeout-extend" class="govuk-button" data-module="govuk-button">Stay signed in</button>

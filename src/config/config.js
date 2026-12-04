@@ -139,6 +139,12 @@ export const config = convict({
         env: 'SESSION_CACHE_TTL'
       }
     },
+    maxAgeMs: {
+      doc: 'Longest a session can last from sign-in, in milliseconds, however active the user is. Must be at least the session length',
+      format: 'nat',
+      default: 28800000,
+      env: 'SESSION_MAX_AGE'
+    },
     timeoutWarning: {
       windowMs: {
         doc: 'How long the session timeout warning counts down before the session ends, in milliseconds. The warning appears this long before the session ends. Must be greater than 0, and the session must be at least twice this',

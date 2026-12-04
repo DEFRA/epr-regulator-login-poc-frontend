@@ -1,14 +1,14 @@
 import {
   hasSessionData,
   isSessionLive,
-  startSession,
+  renewSession,
   timeoutState
 } from '#/server/common/helpers/session-timeout.js'
 
 export const extendSessionController = {
   handler(request, h) {
     const now = Date.now()
-    startSession(request.yar, now)
+    renewSession(request.yar, now)
     return h.response(timeoutState(request.yar, now))
   }
 }

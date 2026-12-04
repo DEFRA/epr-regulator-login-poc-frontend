@@ -7,3 +7,7 @@
 .app-session-timeout-dialog::backdrop {
   background: #00000099;
 }
+
+.app-session-timeout-dialog [hidden] {
+  display: none;
+}

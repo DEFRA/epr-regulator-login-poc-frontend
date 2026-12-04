@@ -1,5 +1,8 @@
 import { config } from '#/config/config.js'
-import { hasSessionRunOut } from '#/server/common/helpers/session-timeout.js'
+import {
+  hasSessionRunOut,
+  renewSession
+} from '#/server/common/helpers/session-timeout.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 
 const publicPaths = new Set([
@@ -38,6 +41,11 @@ function guard(request, h) {
   const user = request.yar.get('user')
   if (!user) {
     return h.redirect('/signin-oidc').takeover()
+  }
+
+  if (!signedInOnlyPaths.has(request.path)) {
+    renewSession(request.yar)
+    request.app.sessionRenewed = true
   }
 
   if (!hasRequiredRole(user) && !signedInOnlyPaths.has(request.path)) {
