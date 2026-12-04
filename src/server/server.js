@@ -16,10 +16,16 @@ import { contentSecurityPolicy } from './plugins/content-security-policy.js'
 import { metrics } from '@defra/cdp-metrics'
 import { cookieConsent } from '#/server/plugins/cookie-consent.js'
 import { entraAuth } from '#/server/plugins/entra-auth.js'
+import { sessionTimeoutProblem } from '#/server/common/helpers/session-timeout.js'
 import { accessGuard } from '#/server/plugins/access-guard.js'
 import { csrf } from '#/server/plugins/csrf.js'
 
 export async function createServer() {
+  const sessionProblem = sessionTimeoutProblem()
+  if (sessionProblem) {
+    throw new Error(sessionProblem)
+  }
+
   const server = hapi.server({
     host: config.get('host'),
     port: config.get('port'),

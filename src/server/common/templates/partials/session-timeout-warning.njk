@@ -1,0 +1,26 @@
+<dialog id="session-timeout-warning"
+        class="govuk-notification-banner app-session-timeout-dialog"
+        role="alertdialog"
+        aria-labelledby="session-timeout-warning-title"
+        aria-describedby="session-timeout-warning-description"
+        data-warning-after-ms="{{ sessionTimeout.warningAfterMs }}"
+        data-expire-after-ms="{{ sessionTimeout.expireAfterMs }}"
+        data-extend-url="{{ sessionTimeout.extendUrl }}"
+        data-expired-url="{{ sessionTimeout.expiredUrl }}"
+        data-crumb="{{ crumb }}">
+  <div class="govuk-notification-banner__header">
+    <h2 class="govuk-notification-banner__title" id="session-timeout-warning-title" tabindex="-1" autofocus>Your session is about to end</h2>
+  </div>
+  <div class="govuk-notification-banner__content">
+    <p class="govuk-body" id="session-timeout-warning-description">
+      You will be signed out in
+      <strong id="session-timeout-countdown"></strong>
+      unless you stay signed in.
+    </p>
+    <span id="session-timeout-countdown-announcement" class="govuk-visually-hidden" aria-live="polite"></span>
+    <div class="govuk-button-group">
+      <button type="button" id="session-timeout-extend" class="govuk-button" data-module="govuk-button">Stay signed in</button>
+      <a id="session-timeout-signout" class="govuk-button govuk-button--secondary" href="/logout">Sign out</a>
+    </div>
+  </div>
+</dialog>

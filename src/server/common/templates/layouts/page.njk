@@ -90,5 +90,8 @@
 {% endblock %}
 
 {% block bodyEnd %}
+  {% if sessionTimeout %}
+    {% include "../partials/session-timeout-warning.njk" %}
+  {% endif %}
   <script type="module" src="{{ getAssetPath('src/client/javascripts/application.js') }}"></script>
 {% endblock %}

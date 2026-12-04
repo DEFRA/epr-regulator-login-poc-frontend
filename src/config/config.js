@@ -139,6 +139,14 @@ export const config = convict({
         env: 'SESSION_CACHE_TTL'
       }
     },
+    timeoutWarning: {
+      windowMs: {
+        doc: 'How long the session timeout warning counts down before the session ends, in milliseconds. The warning appears this long before the session ends. Must be greater than 0, and the session must be at least twice this',
+        format: 'nat',
+        default: 120000,
+        env: 'SESSION_TIMEOUT_WARNING_WINDOW'
+      }
+    },
     cookie: {
       ttl: {
         doc: 'Session cookie ttl',

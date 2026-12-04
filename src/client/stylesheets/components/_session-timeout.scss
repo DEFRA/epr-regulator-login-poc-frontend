@@ -1,0 +1,9 @@
+.app-session-timeout-dialog {
+  max-width: 40rem;
+  padding: 0;
+  border: 5px solid #1d70b8;
+}
+
+.app-session-timeout-dialog::backdrop {
+  background: #00000099;
+}
