@@ -19,6 +19,12 @@ const publicPaths = new Set([
 
 const signedInOnlyPaths = new Set(['/session/extend'])
 
+export const RESUME_PARAM = 'resume'
+
+function isResume(request) {
+  return request.method === 'get' && request.query?.[RESUME_PARAM] === '1'
+}
+
 function isPublicPath(path) {
   return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
 }
@@ -43,7 +49,7 @@ function guard(request, h) {
     return h.redirect('/signin-oidc').takeover()
   }
 
-  if (!signedInOnlyPaths.has(request.path)) {
+  if (!signedInOnlyPaths.has(request.path) && !isResume(request)) {
     renewSession(request.yar)
     request.app.sessionRenewed = true
   }
