@@ -23,6 +23,12 @@
   {% endif %}
 
   <link href="{{ getAssetPath('src/client/stylesheets/application.scss') }}" rel="stylesheet">
+
+  {% if sessionTimeout %}
+    <noscript>
+      <meta http-equiv="refresh" content="{{ sessionTimeout.noScriptRefreshSeconds }};url={{ sessionTimeout.expiredUrl }}">
+    </noscript>
+  {% endif %}
 {% endblock %}
 
 
@@ -90,5 +96,8 @@
 {% endblock %}
 
 {% block bodyEnd %}
+  {% if sessionTimeout %}
+    {% include "../partials/session-timeout-warning.njk" %}
+  {% endif %}
   <script type="module" src="{{ getAssetPath('src/client/javascripts/application.js') }}"></script>
 {% endblock %}

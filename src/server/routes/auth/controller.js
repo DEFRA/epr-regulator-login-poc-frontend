@@ -1,5 +1,6 @@
 import { config } from '#/config/config.js'
 import { userFromCredentials } from './claims-view.js'
+import { startSession } from '#/server/common/helpers/session-timeout.js'
 import { entraBaseUrl } from '#/server/plugins/entra-auth.js'
 
 const MAX_ID_TOKEN_HINT_LENGTH = 3500
@@ -47,6 +48,7 @@ export const signinController = {
           Boolean(config.get('auth.entraId.apiScope'))
         )
       )
+      startSession(request.yar)
       const logoutHint =
         credentials.claims?.login_hint ?? credentials.claims?.preferred_username
       if (logoutHint) {

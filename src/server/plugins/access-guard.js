@@ -1,4 +1,8 @@
 import { config } from '#/config/config.js'
+import {
+  hasSessionRunOut,
+  renewSession
+} from '#/server/common/helpers/session-timeout.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 
 const publicPaths = new Set([
@@ -9,8 +13,17 @@ const publicPaths = new Set([
   '/favicon.ico',
   '/signin-oidc',
   '/logout',
-  '/signed-out'
+  '/signed-out',
+  '/session-expired'
 ])
+
+const signedInOnlyPaths = new Set(['/session/extend'])
+
+export const RESUME_PARAM = 'resume'
+
+function isResume(request) {
+  return request.method === 'get' && request.query?.[RESUME_PARAM] === '1'
+}
 
 function isPublicPath(path) {
   return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
@@ -26,12 +39,22 @@ function guard(request, h) {
     return h.continue
   }
 
+  if (hasSessionRunOut(request.yar)) {
+    request.yar.reset()
+    return h.redirect('/signin-oidc').takeover()
+  }
+
   const user = request.yar.get('user')
   if (!user) {
     return h.redirect('/signin-oidc').takeover()
   }
 
-  if (!hasRequiredRole(user)) {
+  if (!signedInOnlyPaths.has(request.path) && !isResume(request)) {
+    renewSession(request.yar)
+    request.app.sessionRenewed = true
+  }
+
+  if (!hasRequiredRole(user) && !signedInOnlyPaths.has(request.path)) {
     return h
       .view('error/forbidden', {
         pageTitle: 'You do not have access',
