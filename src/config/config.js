@@ -290,6 +290,12 @@ export const config = convict({
         default: '',
         env: 'ENTRA_ID_API_SCOPE'
       },
+      requiredRole: {
+        doc: 'App role a signed-in user must hold to see the claims page. Empty turns the check off',
+        format: String,
+        default: 'Platform.Demo.User',
+        env: 'ENTRA_ID_REQUIRED_ROLE'
+      },
       credentialType: {
         doc: 'federated on CDP, secret for local development only',
         format: ['federated', 'secret'],

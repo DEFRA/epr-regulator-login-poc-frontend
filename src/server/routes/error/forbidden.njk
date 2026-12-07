@@ -1,0 +1,17 @@
+{% extends 'layouts/page.njk' %}
+
+{% block content %}
+  {{ appHeading({
+    text: heading
+  }) }}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h2 class="govuk-heading-m">You do not have access to this page</h2>
+      <p class="govuk-body">You are signed in, but your account does not have the role this page needs.</p>
+      <p class="govuk-body">The required role is <strong class="govuk-tag govuk-tag--grey">{{ requiredRole }}</strong>.</p>
+      <p class="govuk-body">Ask the team that owns this service to add you to the group that holds this role. After that, sign out and sign in again so the role is picked up.</p>
+      <p class="govuk-body"><a class="govuk-link" href="/logout">Sign out</a></p>
+    </div>
+  </div>
+{% endblock %}

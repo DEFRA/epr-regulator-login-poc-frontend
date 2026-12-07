@@ -40,7 +40,7 @@ export function userFromCredentials({ accessToken, claims }, hasApiScope) {
       claims.preferred_username ??
       claims.email ??
       'your account',
-    roles: access?.roles ?? [],
+    roles: Array.isArray(access?.roles) ? access.roles : [],
     idTokenRows: toRows(claims),
     accessTokenRows: access ? toRows(access) : null
   }

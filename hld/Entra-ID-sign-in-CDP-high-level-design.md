@@ -2,22 +2,22 @@
 
 This is the design for AMCR-662 and answers its ten spike questions: the design for Entra ID sign-in on a CDP frontend (Q1), the code to build it from (Q2), how the service proves its identity to Entra ID (Q3), which environments need real Entra ID and what each needs (Q4 to Q8), and the design document and demo themselves (Q9, Q10). Regulators sign in with Defra's Entra ID using the authorization code flow with PKCE, and on CDP the service proves who it is with a federated credential from AWS instead of a client secret.
 
-The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. App roles appear here only so test users can be given one (Q8). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
+The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. Authorisation uses Entra ID app roles, given to people through a `defradev` AD group (Q8). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
 
 ## Spike questions at a glance
 
-| #   | Question                                                                 | Answer                                                                                                                                                                                                                                               | Section                                 |
-| --- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Q1  | What is the design: components, sign-in flow, where configuration lives? | A Hapi frontend using `@defra/hapi-auth-oidc`, the authorization code flow with PKCE, and a server-side session that holds the claims and the ID token. Configuration is split between CDP app config, CDP secrets and the Entra ID app registration | Components, Sign-in flow, Configuration |
-| Q2  | Which existing code do we build from?                                    | `@defra/hapi-auth-oidc`, following `waste-disposal-fee-frontend`                                                                                                                                                                                     | Decisions                               |
-| Q3  | Client secret or federated credential?                                   | A federated credential on CDP; a client secret only for local development                                                                                                                                                                            | Decisions                               |
-| Q4  | Which environments need real Entra ID for the proof of concept?          | Local, dev and test                                                                                                                                                                                                                                  | Environments                            |
-| Q5  | Should dev use `defradev` or the stub?                                   | `defradev`. The stub stays for automated tests and offline local work (AMCR-594)                                                                                                                                                                     | Environments                            |
-| Q6  | What does each environment need?                                         | Its own app registration (local reuses dev's), a redirect URL pair, a federated credential on CDP, a session secret; proxy access is already in place                                                                                                | What each environment needs             |
-| Q7  | One `defradev` registration or one each?                                 | One each: dev, test and later perf-test each get their own `defradev` registration, and local reuses dev's. Later, ext-test and prod each get their own in the `Defra` tenant                                                                        | One registration per environment        |
-| Q8  | How are `defradev` test users created and given app roles, and by whom?  | Proposed: CCOE creates the users and a test group; the group is assigned to the app role; testers are added to the group. To confirm with CCOE                                                                                                       | Test users and app roles                |
-| Q9  | Is there a living design document?                                       | This document. It still needs moving to Confluence and linking from AMCR-498                                                                                                                                                                         | Design document and demo                |
-| Q10 | Has the design been shown to the team and agreed?                        | Not yet                                                                                                                                                                                                                                              | Design document and demo                |
+| #   | Question                                                                 | Answer                                                                                                                                                                                                                                                             | Section                                 |
+| --- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Q1  | What is the design: components, sign-in flow, where configuration lives? | A Hapi frontend using `@defra/hapi-auth-oidc`, the authorization code flow with PKCE, and a server-side session that holds the claims, and the ID token for sign-out. Configuration is split between CDP app config, CDP secrets and the Entra ID app registration | Components, Sign-in flow, Configuration |
+| Q2  | Which existing code do we build from?                                    | `@defra/hapi-auth-oidc`, following `waste-disposal-fee-frontend`                                                                                                                                                                                                   | Decisions                               |
+| Q3  | Client secret or federated credential?                                   | A federated credential on CDP; a client secret only for local development                                                                                                                                                                                          | Decisions                               |
+| Q4  | Which environments need real Entra ID for the proof of concept?          | Local, dev and test                                                                                                                                                                                                                                                | Environments                            |
+| Q5  | Should dev use `defradev` or the stub?                                   | `defradev`. The stub stays for automated tests and offline local work (AMCR-594)                                                                                                                                                                                   | Environments                            |
+| Q6  | What does each environment need?                                         | Its own app registration (local reuses dev's), a redirect URL pair, a federated credential on CDP, a session secret; proxy access is already in place                                                                                                              | What each environment needs             |
+| Q7  | One `defradev` registration or one each?                                 | One each: dev, test and later perf-test each get their own `defradev` registration, and local reuses dev's. Later, ext-test and prod each get their own in the `Defra` tenant                                                                                      | One registration per environment        |
+| Q8  | How are `defradev` test users created and given app roles, and by whom?  | Dev's registration has the app role `Platform.Demo.User`, assigned to the `defradev` group `AAG-Users-EPR-PlatformEngineers`. Our team owns the group, so we add and remove testers ourselves; otherwise it is a ServiceNow request to CCOE, about a day           | Authorisation: app roles and AD groups  |
+| Q9  | Is there a living design document?                                       | This document. It still needs moving to Confluence and linking from AMCR-498                                                                                                                                                                                       | Design document and demo                |
+| Q10 | Has the design been shown to the team and agreed?                        | Not yet                                                                                                                                                                                                                                                            | Design document and demo                |
 
 ## Decisions
 
@@ -74,7 +74,7 @@ Seven parts work together; only the frontend is code we write.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Regulator's browser | The regulator's own browser                                                                                               | Follows redirects between the frontend and Entra ID; holds the session cookie and, during sign-in, a short-lived encrypted sign-in cookie, never tokens |
 | CDP frontend        | A Hapi app on AWS ECS Fargate (in the proof of concept, `epr-regulator-login-poc-frontend`) using `@defra/hapi-auth-oidc` | Starts sign-in, receives the code back, exchanges it for tokens, checks them and keeps the user's claims in the session                                 |
-| Session store       | `@hapi/yar`, always stored server-side: Redis on CDP, memory locally                                                      | Keeps the user's claims between page loads; the tokens themselves are never stored                                                                      |
+| Session store       | `@hapi/yar`, always stored server-side: Redis on CDP, memory locally                                                      | Keeps the user's claims between page loads, and the ID token for sign-out; the access and refresh tokens are never stored                               |
 | Entra ID            | Defra's identity service: the `Defra` tenant for ext-test and prod, `defradev` for local, dev, test and perf-test         | Signs the regulator in (including MFA), then issues an ID token and an access token                                                                     |
 | App registration    | Entra ID's record of the service                                                                                          | Holds the client ID, the allowed redirect URLs, the Application ID URI and the federated credential                                                     |
 | AWS STS             | AWS's token service, called with the ECS task role                                                                        | Gives the frontend a short-lived token that proves which service it is, so no client secret is needed                                                   |
@@ -115,7 +115,7 @@ A regulator is signed in after nine steps. The only one they see is the Microsof
 6. **The frontend exchanges the code for tokens.** Through the CDP outbound proxy it sends Entra ID the code, the PKCE verifier and the STS token. Entra ID checks the STS token against the federated credential on the app registration: the issuer, task role ARN and audience must all match.
 7. **Entra ID returns an ID token and an access token.** The ID token says who the regulator is. The access token is issued for the service's own API scope, `api://<client id>/.default`.
 8. **The frontend checks the tokens.** The library checks the state and the ID token's issuer, audience, expiry and nonce. It does not check the ID token's signature: the token comes straight from Entra ID's token endpoint over HTTPS, which OpenID Connect allows. The frontend then reads the user's claims, such as `oid`, name and email.
-9. **The regulator is signed in.** The frontend keeps the claims and the ID token in the server-side session (the access and refresh tokens are discarded) and gives the browser a session cookie. The browser never gets a token.
+9. **The regulator is signed in.** The frontend keeps the claims, and the ID token for sign-out, in the server-side session, discards the access and refresh tokens, and gives the browser a session cookie.
 
 Locally the same flow runs against `defradev`, except that step 5 uses a short-lived client secret (`ENTRA_ID_CREDENTIAL_TYPE=secret`), because a laptop has no AWS task role. It uses dev's registration, which only allows `https` redirect URLs, so run the app with `npm run dev:https`: it puts an HTTPS proxy on port 3000 in front of the app on port 3001.
 
@@ -127,7 +127,7 @@ Both follow from the session set up at sign-in: signing out ends it and the Micr
 
 1. The regulator clicks Sign out, which goes to `/logout`.
 2. The frontend deletes the server-side session and clears the cookie.
-3. The frontend sends the browser to Entra ID's sign-out page, so the Microsoft session ends too.
+3. The frontend sends the browser to Entra ID's sign-out page with the regulator's account name (`logout_hint`) and ID token (`id_token_hint`), so the Microsoft session ends too without asking which account to sign out of. The ID token is left out if it is too long for the address.
 4. Entra ID returns the browser to `/signed-out`, an open page that confirms they are signed out. This address must be registered on the app registration.
 
 What the regulator sees in step 3 depends on one setting on the app registration. See the options below.
@@ -210,7 +210,7 @@ Pages still on Azure use B2C, so signing out of CDP does not sign the regulator 
 1. The session lasts for its configured time limit, 4 hours by default.
 2. After that, the next page that needs sign-in starts sign-in again. If the regulator's Microsoft session is still active, they may not need to enter a password.
 
-Tokens are not refreshed, because none are kept. A service that later calls an API with the access token will need to store and refresh tokens, and the tenants would then need to allow refresh tokens for the app.
+Tokens are not refreshed: the access and refresh tokens are not kept, and the ID token is kept only for sign-out. A service that later calls an API with the access token will need to store and refresh tokens, and the tenants would then need to allow refresh tokens for the app.
 
 ## Where each piece of configuration lives
 
@@ -281,16 +281,30 @@ The hostnames follow CDP's `<service>.<env>.cdp-int.defra.cloud` pattern; check 
 
 Each registration has its own client ID, so `ENTRA_ID_CLIENT_ID`, `ENTRA_ID_AUTHORITY` and `ENTRA_ID_API_SCOPE` in CDP app config differ by environment.
 
-## Test users and app roles (Q8)
+## Authorisation: app roles and AD groups (Q8)
 
-This is a proposal to confirm with CCOE, who own `defradev`:
+Sign-in proves who the regulator is. Authorisation decides what they may do. This design gives people an Entra ID app role through a `defradev` AD security group, and the frontend reads the role at sign-in.
 
-1. **Define a test app role** on each registration, through the app roles request (`03`).
-2. **Create a `defradev` security group** for proof-of-concept testers, and assign it to that app role.
-3. **Create test users**, or confirm that our existing `defradev` accounts can be used. Have at least one user in the group and one outside it, so both outcomes can be shown. The proof of concept does not check roles; it only lists them on `/claims`. A user in the group sees the role and a user outside it sees none. To block users outside the group at sign-in instead, ask CCOE to turn on **Assignment required** for the app.
-4. **Add and remove testers through the group.** Ask whether one of us can own the group, so we can manage testers without a request each time.
+### How a role reaches the service
 
-Still to find out: who in CCOE does this, through which request type, and how long it takes. Production access in the `Defra` tenant works the same way through Defra IT and MyPortal, and is covered by AMCR-540 Q5 and AMCR-541.
+1. **The app registration defines an app role.** Dev's registration, `cdp-epr-regulator-login-poc-frontend-defradev`, has the role `Platform.Demo.User`.
+2. **An AD group is assigned to the role.** The `defradev` group `AAG-Users-EPR-PlatformEngineers` has `Platform.Demo.User`.
+3. **Members of the group get the role.** When they sign in, Entra ID puts it in the `roles` claim of the access token. The access token carries roles only because the frontend asks for its own API scope (`ENTRA_ID_API_SCOPE`).
+4. **The frontend reads the roles once, at sign-in,** and keeps them in the server-side session with the other claims.
+
+### What the proof of concept does with roles
+
+- **It lists them on `/claims` and does not check them,** so no page is blocked by role. A user in the group sees `Platform.Demo.User`; a user outside it sees none. This was shown on dev by a team member removing their own `defradev` account from the group.
+- **A user outside the group can still sign in,** without a role, because **Assignment required** is not turned on for the app. Turning it on blocks them at sign-in instead.
+- **Removing someone from the group takes effect at their next sign-in.** The role is read once and kept in the session, so someone already signed in keeps it until they sign out or the session ends (4 hours by default).
+
+### Who manages the group, and how long it takes
+
+- **Our team owns `AAG-Users-EPR-PlatformEngineers`,** so we add and remove testers ourselves, without a request. All platform engineers are in it, and we use our own `defradev` accounts; there are no separate test users.
+- **For a group we do not own,** adding or removing members or owners is a ServiceNow request: the `Entra ID Groups` form, requirement "AzureAD Group Member/Owner Change". The justification names the tenancy (`DefraDev`), the existing group and who to add or remove. One request can cover several users or groups. It goes to M365 Platform Admin in CCOE and takes about a day, from our experience. See the Confluence page "ServiceNow - Add Defra or DefraDev account to an Entra group (Example: PayCal)".
+- **Each new registration needs the same set-up:** the app role through the app roles request (`03`), and the group assigned to it. Test's registration will need this too (Q7).
+
+Production access in the `Defra` tenant works the same way through Defra IT and MyPortal. Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
 
 ## Design document and demo (Q9 and Q10)
 
@@ -305,8 +319,9 @@ Sign-in is confirmed working against `defradev` locally and on CDP dev. CDP test
 - [ ] Run a real sign-in on CDP test, once test's own registration is in place.
 - [ ] Agree the app registration names with CCOE, and which request type creates a new registration in `defradev`.
 - [ ] Name the backend API scope, if the frontend will call a backend, and make sure the backend accepts Entra ID access tokens.
-- [ ] Keep the `/claims` debug page out of production, because it shows personal data.
-- [ ] Confirm with CCOE who creates `defradev` test users and groups, and assigns app roles (Q8).
+- [ ] Keep the `/claims` debug page out of production, because it shows personal data. It blurs personal claim values by default (`CLAIMS_BLUR`), for demos.
+- [x] Find out who manages `defradev` groups and app roles: our team owns the group; otherwise a ServiceNow request to CCOE, about a day (Q8).
+- [ ] Decide how the real service enforces roles: which routes check which role, and whether to turn on **Assignment required**.
 - [ ] Move this document to Confluence and link it from AMCR-498 (Q9).
 - [ ] Demo the design to the wider team and record the agreement on AMCR-662 (Q10).
 - [ ] Raise and link follow-on tickets (AMCR-662 AC3), for example the remaining registration requests, test users and the Confluence move.
@@ -350,8 +365,8 @@ Nothing is needed from the CDP platform team: outbound identity federation, `sts
 | `04` API permissions      | Microsoft Graph `User.Read` (delegated)                      |                                                                                                                                                     | Usually there by default on a new registration                                                                                |
 | `04` API permissions      | Application ID URI, no custom scope                          | The app requests `api://<client id>/.default`; nothing needs adding under **Add a scope**                                                           | Needed so the access token is issued for the app's own API and carries `roles`. Without the Application ID URI, sign-in fails |
 | `04` API permissions      | Backend API scopes                                           |                                                                                                                                                     | Only if the frontend calls a backend: ask the backend team                                                                    |
-| `03` app roles            | Test app role: value, display name, member type Users/Groups | A role value we agree                                                                                                                               | Our decision (Q8)                                                                                                             |
-| `03` app roles            | Group assigned to the role                                   | A `defradev` test group                                                                                                                             | Created by CCOE (Q8)                                                                                                          |
+| `03` app roles            | Test app role: value, display name, member type Users/Groups | `Platform.Demo.User` on dev's registration                                                                                                          | Our decision (Q8)                                                                                                             |
+| `03` app roles            | Group assigned to the role                                   | `AAG-Users-EPR-PlatformEngineers`, a `defradev` group                                                                                               | An existing group our team owns (Q8)                                                                                          |
 | `03` app roles            | Assignment required (enterprise application)                 | `Yes`, if users outside the test group should be blocked at sign-in                                                                                 | Our decision (Q8)                                                                                                             |
 
 > The part of the issuer before `.tokens` is an ID, not the AWS account number. Ask CDP for the issuer itself rather than building it from the account ID.

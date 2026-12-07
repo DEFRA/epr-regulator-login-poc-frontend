@@ -64,6 +64,18 @@ describe('#userFromCredentials', () => {
     expect(user.accessTokenRows).toBeNull()
   })
 
+  test('Ignores roles that are not an array', () => {
+    const user = userFromCredentials(
+      {
+        accessToken: fakeJwt({ roles: 'Regulator.ReadOnly' }),
+        claims: { name: 'A' }
+      },
+      true
+    )
+
+    expect(user.roles).toEqual([])
+  })
+
   test('Handles an access token that is not a JWT', () => {
     const user = userFromCredentials(
       { accessToken: 'not-a-jwt', claims: { name: 'T' } },

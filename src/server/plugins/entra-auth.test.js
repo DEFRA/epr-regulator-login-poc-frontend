@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { createServer } from '#/server/server.js'
-import { missingEntraSettings } from '#/server/plugins/entra-auth.js'
+import {
+  missingEntraSettings,
+  roleCheckProblem
+} from '#/server/plugins/entra-auth.js'
 import {
   BASE_URL,
   discovery,
@@ -60,6 +63,30 @@ describe('#entraAuth', () => {
   })
 
   describe('#missingEntraSettings', () => {
+    test('Warns when a role is required but no API scope is set', () => {
+      restore = setConfig({
+        'auth.entraId.requiredRole': 'Platform.Demo.User',
+        'auth.entraId.apiScope': ''
+      })
+
+      expect(roleCheckProblem()).toContain('ENTRA_ID_API_SCOPE')
+    })
+
+    test('Does not warn when the scope is set or no role is required', () => {
+      restore = setConfig({
+        'auth.entraId.requiredRole': 'Platform.Demo.User',
+        'auth.entraId.apiScope': 'api://x/.default'
+      })
+      expect(roleCheckProblem()).toBeNull()
+      restore()
+
+      restore = setConfig({
+        'auth.entraId.requiredRole': '',
+        'auth.entraId.apiScope': ''
+      })
+      expect(roleCheckProblem()).toBeNull()
+    })
+
     test('Lists the Entra settings that are not set', () => {
       restore = setConfig({
         ...entraSettings,
