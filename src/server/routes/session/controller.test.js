@@ -86,10 +86,21 @@ describe('#sessionTimeout routes', () => {
     }
   })
 
+  test('Signed-in pages send a browser without JavaScript to the session ended page', async () => {
+    const cookie = await signIn()
+
+    const { response } = await claimsPage(cookie)
+
+    expect(response.payload).toMatch(
+      /<noscript>\s*<meta http-equiv="refresh" content="\d+;url=\/session-expired">\s*<\/noscript>/
+    )
+  })
+
   test('Signed-out pages have no timeout warning', async () => {
     const { payload } = await server.inject('/')
 
     expect(payload).not.toContain('session-timeout-warning')
+    expect(payload).not.toContain('http-equiv="refresh"')
   })
 
   test('The 403 page for a user without the role still warns about the timeout', async () => {

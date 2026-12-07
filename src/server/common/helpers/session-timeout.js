@@ -86,6 +86,9 @@ export function timeoutForPage(yar, renewed = false) {
     state && {
       ...state,
       renewed,
+      noScriptRefreshSeconds: Math.ceil(
+        (state.warningAfterMs + state.expireAfterMs) / 1000
+      ),
       extendUrl: '/session/extend',
       expiredUrl: '/session-expired'
     }

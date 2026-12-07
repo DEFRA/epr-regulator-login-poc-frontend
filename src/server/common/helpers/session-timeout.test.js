@@ -103,6 +103,18 @@ describe('#sessionTimeout', () => {
     expect(timeoutForPage(fakeYar({ sessionExpiresAt: 1 }))).toBeNull()
   })
 
+  test('Gives a no-script refresh time equal to the time left, rounded up', () => {
+    const page = timeoutForPage(
+      fakeYar({
+        user: { name: 'A' },
+        sessionExpiresAt: Date.now() + 240000
+      })
+    )
+
+    expect(page.noScriptRefreshSeconds).toBeGreaterThanOrEqual(239)
+    expect(page.noScriptRefreshSeconds).toBeLessThanOrEqual(240)
+  })
+
   test('Does not throw when the session is not available', () => {
     const broken = {
       get: () => {
