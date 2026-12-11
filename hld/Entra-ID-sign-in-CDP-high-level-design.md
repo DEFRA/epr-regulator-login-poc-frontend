@@ -130,6 +130,79 @@ Both follow from the session set up at sign-in: signing out ends it and the Micr
 3. The frontend sends the browser to Entra ID's sign-out page with the regulator's account name (`logout_hint`) and ID token (`id_token_hint`), so the Microsoft session ends too without asking which account to sign out of. The ID token is left out if it is too long for the address.
 4. Entra ID returns the browser to `/signed-out`, an open page that confirms they are signed out. This address must be registered on the app registration.
 
+What the regulator sees in step 3 depends on one setting on the app registration. See the options below.
+
+### Sign-out options
+
+The app always signs the user out of itself and sends them to Entra ID. The options differ in what the regulator sees at Microsoft, and in whether the app registration needs a change.
+
+|                         | Option A: Microsoft account picker                                                                                                 | Option B: sign out directly (`login_hint` claim)                                           | Option C: sign out of the app only              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| What the regulator sees | Microsoft's "Pick an account" page when more than one account is signed in on the browser. One click on their account signs it out | No Microsoft page. Straight to "You have signed out"                                       | Straight to "You have signed out"               |
+| Microsoft session ended | Yes, after the click                                                                                                               | Yes, for the current account only                                                          | No. Signing in again may not ask for a password |
+| App registration change | None                                                                                                                               | Add the optional claim `login_hint` to the ID token (a ServiceNow request per environment) | None                                            |
+| App code                | Redirect to the Entra logout URL                                                                                                   | Redirect with `logout_hint` set to the `login_hint` claim                                  | Redirect to `/signed-out`                       |
+| Status                  | Works with the current code when the claim is not present                                                                          | **Tested on dev, works.** The code uses this option when the claim is in the token         | Not built                                       |
+
+**How option B works.** Entra ID only skips the account picker when it knows which account to sign out. The documented way is the `logout_hint` parameter, filled with the value of the `login_hint` optional claim. The claim is an opaque value that Entra ID adds to the ID token once the app registration asks for it. At sign-in the app saves the claim in the server-side session, and at sign-out it adds it to the logout URL.
+
+**How the code differs.** Both options use the same `/logout` handler. Option B adds the saved hint to the URL. Without it the URL has no hint, so Microsoft has to ask.
+
+Option A, with the account picker. The app only clears its session and redirects:
+
+```js
+export const logoutController = {
+  handler(request, h) {
+    request.yar.reset()
+    const url = new URL(`${authority}/oauth2/v2.0/logout`)
+    url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/signed-out`)
+    return h.redirect(url.href)
+  }
+}
+```
+
+Option B, without the account picker. At sign-in the app saves the `login_hint` claim, and at sign-out it sends it as `logout_hint`:
+
+```js
+// sign-in callback
+const logoutHint = claims.login_hint ?? claims.preferred_username
+request.yar.set('logoutHint', logoutHint)
+
+// logout handler
+const logoutHint = request.yar.get('logoutHint')
+request.yar.reset()
+const url = new URL(`${authority}/oauth2/v2.0/logout`)
+url.searchParams.set('logout_hint', logoutHint)
+url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/signed-out`)
+return h.redirect(url.href)
+```
+
+The only code difference is the saved hint and one extra query parameter. The picker disappears only when the claim is in the token, which needs the registration change. With the fallback to the UPN, the code runs but Microsoft ignores the hint and shows the picker.
+
+**How the app registration differs.** Both options need the same base registration: the sign-in redirect URL, the sign-out return URL `/signed-out`, access token version 2, the Application ID URI and the federated credential. Option B adds one setting.
+
+| Setting                                                          | Option A | Option B                                                     |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| Redirect URLs (`/signin-oidc`, `/signed-out`)                    | Yes      | Yes                                                          |
+| Access token version 2, Application ID URI, federated credential | Yes      | Yes                                                          |
+| Optional claim `login_hint` on the ID token                      | Not set  | Set (Token configuration, Add optional claim, token type ID) |
+
+In the manifest the portal writes this under `optionalClaims`:
+
+```json
+"optionalClaims": {
+  "idToken": [
+    { "name": "login_hint", "essential": false, "source": null, "additionalProperties": [] }
+  ]
+}
+```
+
+No new API permissions are needed, and the claim holds no extra personal data. Rolling back is removing the claim, after which sign-out shows the picker again.
+
+**What did not work, tested on dev:** sending the user's name (the UPN, `preferred_username`) as `logout_hint`, or sending the ID token as `id_token_hint`. In both cases Microsoft still showed the account picker. The app still sends both when it has them (the UPN is the fallback when the claim is missing). They do no harm, but they are not what makes option B work, and `id_token_hint` puts the ID token in the logout URL, so it is a candidate for removal.
+
+**Which to use.** Option B gives the cleanest sign-out and needs one small registration change per environment. Option A needs nothing and is acceptable when the regulator only has one account signed in. Option C is not recommended, because the Microsoft session stays active.
+
 Pages still on Azure use B2C, so signing out of CDP does not sign the regulator out of them. That is already a known problem under B2C (AMCR-545, AMCR-546) and is out of scope here.
 
 ### When the session expires
@@ -282,6 +355,7 @@ Nothing is needed from the CDP platform team: outbound identity federation, `sts
 | `00` new registration     | Owners                                                       | Named people                                                                                                                                        | Our decision                                                                                                                  |
 | `02` redirect URIs        | Sign-in redirect URL                                         | `https://<service>.<env>.cdp-int.defra.cloud/signin-oidc`                                                                                           | The service URL on the CDP portal, plus the route in the code                                                                 |
 | `02` redirect URIs        | Sign-out return URL                                          | `https://<service>.<env>.cdp-int.defra.cloud/signed-out`                                                                                            | As above                                                                                                                      |
+| `03` optional claim       | ID token optional claim                                      | `login_hint` (essential: false), so sign-out skips the Microsoft account picker. Optional: without it the picker is shown                           | As above                                                                                                                      |
 | `02` redirect URIs        | Local URLs (dev's registration only)                         | `https://localhost:<port>/signin-oidc` and `/signed-out`                                                                                            | The app's local port: 3000 in the proof of concept, served over HTTPS by `npm run dev:https`                                  |
 | `01` federated credential | Issuer                                                       | `https://<id>.tokens.sts.global.api.aws`                                                                                                            | CDP, per AWS account; the proof of concept README says the service can read it as `CDP_JWT_ISSUER`                            |
 | `01` federated credential | Subject type                                                 | Explicit subject identifier                                                                                                                         | Fixed                                                                                                                         |

@@ -223,7 +223,7 @@ It is designed to encourage use and re-use of information freely and flexibly, w
 
 ## Entra ID sign-in proof of concept (ELSP-486 / AMCR-540)
 
-Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. Every route needs a signed-in user with the required app role unless it is on the public list in `src/server/plugins/access-guard.js` (an `onPreHandler` hook, so a page added later is protected by default). The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out); the access and refresh tokens are not kept.
+Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. Every route needs a signed-in user with the required app role unless it is on the public list in `src/server/plugins/access-guard.js` (an `onPreHandler` hook, so a page added later is protected by default). The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out), and the `login_hint` claim used as `logout_hint`; the access and refresh tokens are not kept.
 
 | Path                                     | Auth                                  | What                                                                                |
 | ---------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -252,7 +252,7 @@ Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the 
 
 Non-secret values go in `cdp-app-config/services/epr-regulator-login-poc-frontend/dev/epr-regulator-login-poc-frontend.env` (or `defaults.env` for all environments). Redeploy after changing config or secrets.
 
-Needs on the Entra side: redirect URI, post-logout URI, and on CDP a federated credential (issuer `CDP_JWT_ISSUER`, subject = the task role ARN, audience as above). `login.microsoftonline.com` and `.amazonaws.com` (STS) are on the CDP proxy default allow-list according to the CDP proxy docs. Whether the STS call really goes through the proxy is not confirmed until the app is deployed.
+Needs on the Entra side: redirect URI, post-logout URI, optionally the `login_hint` ID token optional claim (without it Microsoft shows an account picker on sign out, see the HLD, Sign-out options), and on CDP a federated credential (issuer `CDP_JWT_ISSUER`, subject = the task role ARN, audience as above). `login.microsoftonline.com` and `.amazonaws.com` (STS) are on the CDP proxy default allow-list according to the CDP proxy docs. Whether the STS call really goes through the proxy is not confirmed until the app is deployed.
 
 ### Session timeout warning
 
@@ -260,7 +260,7 @@ Every signed-in page carries a dialog (`session-timeout-warning.njk`, `src/clien
 
 ### Login process
 
-The app is the OIDC client (authorization code flow with PKCE, `@defra/hapi-auth-oidc`). On CDP it proves its identity to Entra ID with a federated credential (a short-lived AWS STS token) instead of a client secret. The session is server-side only. It holds the claims for display and the ID token (used as `id_token_hint` on sign out); the access and refresh tokens are not kept.
+The app is the OIDC client (authorization code flow with PKCE, `@defra/hapi-auth-oidc`). On CDP it proves its identity to Entra ID with a federated credential (a short-lived AWS STS token) instead of a client secret. The session is server-side only. It holds the claims for display, the ID token and the `login_hint` claim (used as `logout_hint` on sign out); the access and refresh tokens are not kept.
 
 ```mermaid
 sequenceDiagram
@@ -296,12 +296,65 @@ sequenceDiagram
     Note over User,App: Sign out
     User->>App: GET /logout
     App->>App: Clear the session
-    App-->>User: 302 Entra logout (post_logout_redirect_uri = /signed-out)
+    App-->>User: 302 Entra logout (logout_hint = login_hint claim, post_logout_redirect_uri = /signed-out)
     User->>Entra: GET logout
     Entra-->>User: 302 /signed-out
     User->>App: GET /signed-out
     App-->>User: 200 You have signed out
 ```
+
+### Sign-out options
+
+`/logout` always clears the app session and sends the browser to Entra ID, so the Microsoft session ends too. What the user sees at Microsoft depends on whether Entra ID knows which account to sign out.
+
+**Option A: with the Microsoft account picker.** No hint is sent. If more than one account is signed in on the browser, Microsoft shows "Pick an account" and the user clicks once.
+
+```js
+export const logoutController = {
+  handler(request, h) {
+    request.yar.reset()
+    const url = new URL(`${authority}/oauth2/v2.0/logout`)
+    url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/signed-out`)
+    return h.redirect(url.href)
+  }
+}
+```
+
+**Option B: without the account picker (this is what the app does).** At sign-in the app saves the `login_hint` claim, and at sign-out it sends it as `logout_hint`. Entra ID then signs out that account with no picker. If the claim is missing the app falls back to the UPN, which Entra ID ignores, so the picker is shown.
+
+```js
+// sign-in callback
+const logoutHint = claims.login_hint ?? claims.preferred_username
+request.yar.set('logoutHint', logoutHint)
+
+// logout handler
+const logoutHint = request.yar.get('logoutHint')
+request.yar.reset()
+const url = new URL(`${authority}/oauth2/v2.0/logout`)
+url.searchParams.set('logout_hint', logoutHint)
+url.searchParams.set('post_logout_redirect_uri', `${baseUrl}/signed-out`)
+return h.redirect(url.href)
+```
+
+The code difference is the saved hint and one extra query parameter. The app registration difference is one setting:
+
+| Setting                                                          | Option A | Option B                                                                   |
+| ---------------------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
+| Redirect URLs (`/signin-oidc`, `/signed-out`)                    | Yes      | Yes                                                                        |
+| Access token version 2, Application ID URI, federated credential | Yes      | Yes                                                                        |
+| Optional claim `login_hint` on the ID token                      | Not set  | Set (Token configuration, Add optional claim, token type ID, `login_hint`) |
+
+In the manifest the portal writes the claim under `optionalClaims`:
+
+```json
+"optionalClaims": {
+  "idToken": [
+    { "name": "login_hint", "essential": false, "source": null, "additionalProperties": [] }
+  ]
+}
+```
+
+No new API permissions are needed. Rolling back is removing the claim, after which sign-out shows the picker again. Tested on CDP dev: `id_token_hint` alone and the UPN as `logout_hint` still showed the picker; the `login_hint` claim as `logout_hint` did not. The app also still sends `id_token_hint`, which is not needed and is planned for removal. More in the HLD, "Sign-out options".
 
 If the code exchange or the state check fails, the app shows a 401 "Sign in failed" page. If Entra cannot be reached when sign-in starts (discovery or STS fails), it shows a 503 "Sign in unavailable" page. If the Entra settings are missing, `/signin-oidc` shows a 503 "Sign in is not configured" page. The STS client may swallow an STS error, in which case the failure only shows at the token exchange as a 401. Locally (`ENTRA_ID_CREDENTIAL_TYPE=secret`) the STS steps are skipped and the token request sends `client_secret` instead of `client_assertion`.
 
