@@ -1,4 +1,4 @@
-import { RESUME_PARAM } from '#/server/plugins/access-guard.js'
+import { RESUME_PARAM, landingPathFor } from '#/server/plugins/access-guard.js'
 import {
   hasSessionData,
   isSessionLive,
@@ -17,7 +17,9 @@ export const extendSessionController = {
 export const sessionExpiredController = {
   handler(request, h) {
     if (isSessionLive(request.yar)) {
-      return h.redirect(`/claims?${RESUME_PARAM}=1`)
+      return h.redirect(
+        `${landingPathFor(request.yar.get('user'))}?${RESUME_PARAM}=1`
+      )
     }
     if (hasSessionData(request.yar)) {
       request.yar.reset()

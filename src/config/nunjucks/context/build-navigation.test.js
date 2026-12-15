@@ -37,7 +37,7 @@ describe('#buildNavigation', () => {
     ])
   })
 
-  test('Should add My claims and Sign out when signed in', () => {
+  test('Should add My claims, Admin and Sign out when signed in', () => {
     const request = mockRequest({
       path: '/claims',
       yar: { get: () => ({ name: 'Test User' }) }
@@ -47,6 +47,7 @@ describe('#buildNavigation', () => {
       { current: false, text: 'Home', href: '/' },
       { current: false, text: 'About', href: '/about' },
       { current: true, text: 'My claims', href: '/claims' },
+      { current: false, text: 'Admin', href: '/admin' },
       { current: undefined, text: 'Sign out', href: '/logout' }
     ])
   })
