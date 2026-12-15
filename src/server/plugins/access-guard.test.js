@@ -161,6 +161,50 @@ describe('#accessGuard', () => {
     }
   })
 
+  test.each(['/admin/', '/%61dmin', '/admin?x=1'])(
+    'Still asks for the admin role on %s',
+    async (url) => {
+      const cookie = await signIn()
+
+      const { statusCode, payload } = await server.inject({
+        url,
+        headers: { cookie }
+      })
+
+      expect(statusCode).toBe(403)
+      expect(payload).toContain('Platform.Demo.Admin')
+    }
+  )
+
+  test('Gives a user with no roles a 403 on /admin', async () => {
+    roles = []
+    const cookie = await signIn()
+
+    const { statusCode } = await server.inject({
+      url: '/admin',
+      headers: { cookie }
+    })
+
+    expect(statusCode).toBe(403)
+  })
+
+  test.each([
+    [['Platform.Demo.User'], '/claims'],
+    [['Platform.Demo.Admin'], '/admin'],
+    [['Platform.Demo.User', 'Platform.Demo.Admin'], '/claims'],
+    [[], '/claims']
+  ])(
+    'Sends a user with roles %j to %s after sign-in',
+    async (userRoles, path) => {
+      roles = userRoles
+
+      const response = await server.inject('/signin-oidc?code=abc&state=xyz')
+
+      expect(response.statusCode).toBe(302)
+      expect(response.headers.location).toBe(path)
+    }
+  )
+
   test('Sends a signed-out user to sign in from /admin', async () => {
     const { statusCode, headers } = await server.inject('/admin')
 

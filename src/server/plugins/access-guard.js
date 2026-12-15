@@ -41,6 +41,15 @@ export function hasRequiredRole(user, requiredRole) {
   return !requiredRole || Boolean(user?.roles?.includes(requiredRole))
 }
 
+export function landingPathFor(user) {
+  const claimsRole = requiredRoleFor('/claims')
+  const adminRole = requiredRoleFor('/admin')
+  if (hasRequiredRole(user, claimsRole) || !adminRole) {
+    return '/claims'
+  }
+  return hasRequiredRole(user, adminRole) ? '/admin' : '/claims'
+}
+
 function guard(request, h) {
   if (isPublicPath(request.path)) {
     return h.continue
