@@ -15,6 +15,11 @@ export function buildNavigation(request) {
             href: '/claims',
             current: request?.path === '/claims'
           },
+          {
+            text: 'Admin',
+            href: '/admin',
+            current: request?.path === '/admin'
+          },
           { text: 'Sign out', href: '/logout' }
         ]
       : [])

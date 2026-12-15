@@ -305,10 +305,16 @@ export const config = convict({
         env: 'ENTRA_ID_API_SCOPE'
       },
       requiredRole: {
-        doc: 'App role a signed-in user must hold to see the claims page. Empty turns the check off',
+        doc: 'App role a signed-in user must hold to see the claims page and any page without its own role. Empty turns the check off',
         format: String,
         default: 'Platform.Demo.User',
         env: 'ENTRA_ID_REQUIRED_ROLE'
+      },
+      adminRole: {
+        doc: 'App role a signed-in user must hold to see the admin page. Empty turns the check off. Give it to a different group to the required role',
+        format: String,
+        default: 'Platform.Demo.Admin',
+        env: 'ENTRA_ID_ADMIN_ROLE'
       },
       credentialType: {
         doc: 'federated on CDP, secret for local development only',

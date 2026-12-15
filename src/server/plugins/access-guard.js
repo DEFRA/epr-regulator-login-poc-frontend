@@ -29,8 +29,15 @@ function isPublicPath(path) {
   return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
 }
 
-export function hasRequiredRole(user) {
-  const requiredRole = config.get('auth.entraId.requiredRole')
+const adminPaths = new Set(['/admin'])
+
+export function requiredRoleFor(path) {
+  return adminPaths.has(path)
+    ? config.get('auth.entraId.adminRole')
+    : config.get('auth.entraId.requiredRole')
+}
+
+export function hasRequiredRole(user, requiredRole) {
   return !requiredRole || Boolean(user?.roles?.includes(requiredRole))
 }
 
@@ -54,12 +61,16 @@ function guard(request, h) {
     request.app.sessionRenewed = true
   }
 
-  if (!hasRequiredRole(user) && !signedInOnlyPaths.has(request.path)) {
+  const requiredRole = requiredRoleFor(request.path)
+  if (
+    !hasRequiredRole(user, requiredRole) &&
+    !signedInOnlyPaths.has(request.path)
+  ) {
     return h
       .view('error/forbidden', {
         pageTitle: 'You do not have access',
         heading: statusCodes.forbidden,
-        requiredRole: config.get('auth.entraId.requiredRole')
+        requiredRole
       })
       .code(statusCodes.forbidden)
       .takeover()
