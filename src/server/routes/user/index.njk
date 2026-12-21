@@ -1,0 +1,20 @@
+{% extends 'layouts/page.njk' %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% block content %}
+  {{ appHeading({ text: heading, caption: "Signed in as " + userName }) }}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if userRole %}
+      <p class="govuk-body">You can see this page because your account holds the user app role, <strong class="govuk-tag govuk-tag--grey">{{ userRole }}</strong>. A user with only the admin role gets a 403 here.</p>
+      {% else %}
+      <p class="govuk-body">The check for the user app role is turned off (<code>ENTRA_ID_REQUIRED_ROLE</code> is empty), so every signed-in user sees this page.</p>
+      {% endif %}
+      <h2 class="govuk-heading-m">Your roles</h2>
+      <p class="govuk-body">
+        {% for role in roles %}{{ govukTag({ text: role }) }} {% endfor %}
+      </p>
+    </div>
+  </div>
+{% endblock %}

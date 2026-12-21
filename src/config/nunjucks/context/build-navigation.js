@@ -1,25 +1,26 @@
+import { canOpen } from '#/server/plugins/access-guard.js'
+
+const roleLinks = [
+  { text: 'My claims', href: '/claims' },
+  { text: 'User page', href: '/user' },
+  { text: 'Admin page', href: '/admin' }
+]
+
 export function buildNavigation(request) {
-  let signedIn = false
+  let user = null
   try {
-    signedIn = Boolean(request?.yar?.get('user'))
+    user = request?.yar?.get('user') ?? null
   } catch {
     // no session on requests that never matched a route, such as a 404
   }
   return [
     { text: 'Home', href: '/', current: request?.path === '/' },
     { text: 'About', href: '/about', current: request?.path === '/about' },
-    ...(signedIn
+    ...(user
       ? [
-          {
-            text: 'My claims',
-            href: '/claims',
-            current: request?.path === '/claims'
-          },
-          {
-            text: 'Admin',
-            href: '/admin',
-            current: request?.path === '/admin'
-          },
+          ...roleLinks
+            .filter(({ href }) => canOpen(user, href))
+            .map((link) => ({ ...link, current: request?.path === link.href })),
           { text: 'Sign out', href: '/logout' }
         ]
       : [])

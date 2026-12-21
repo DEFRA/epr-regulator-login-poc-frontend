@@ -104,8 +104,11 @@ describe('#claimsController', () => {
     }
   })
 
-  test('The role check is off when ENTRA_ID_REQUIRED_ROLE is empty', async () => {
-    const reset = setConfig({ 'auth.entraId.requiredRole': '' })
+  test('The role check is off when both role settings are empty', async () => {
+    const reset = setConfig({
+      'auth.entraId.requiredRole': '',
+      'auth.entraId.adminRole': ''
+    })
     try {
       server.plugins['hapi-auth-oidc'].oidc.callback = vi.fn(async () => ({
         accessToken: fakeJwt({}),

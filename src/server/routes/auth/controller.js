@@ -1,4 +1,3 @@
-import { landingPathFor } from '#/server/plugins/access-guard.js'
 import { config } from '#/config/config.js'
 import { userFromCredentials } from './claims-view.js'
 import { startSession } from '#/server/common/helpers/session-timeout.js'
@@ -58,7 +57,7 @@ export const signinController = {
       if (credentials.idToken) {
         request.yar.set('idToken', credentials.idToken)
       }
-      return h.redirect(landingPathFor(request.yar.get('user')))
+      return h.redirect('/claims')
     } catch (error) {
       request.logger.warn(error, 'Sign in failed')
       return h.view('error/index', SIGN_IN_FAILED).code(401)

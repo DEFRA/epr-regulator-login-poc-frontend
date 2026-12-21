@@ -37,19 +37,42 @@ describe('#buildNavigation', () => {
     ])
   })
 
-  test('Should add My claims, Admin and Sign out when signed in', () => {
+  test.each([
+    [['Platform.Demo.User'], ['My claims', 'User page']],
+    [['Platform.Demo.Admin'], ['My claims', 'Admin page']],
+    [
+      ['Platform.Demo.User', 'Platform.Demo.Admin'],
+      ['My claims', 'User page', 'Admin page']
+    ],
+    [[], []]
+  ])(
+    'Shows a signed-in user with roles %j only the links %j and Sign out',
+    (roles, links) => {
+      const request = mockRequest({
+        path: '/claims',
+        yar: { get: () => ({ name: 'Test User', roles }) }
+      })
+
+      expect(buildNavigation(request).map(({ text }) => text)).toEqual([
+        'Home',
+        'About',
+        ...links,
+        'Sign out'
+      ])
+    }
+  )
+
+  test('Marks the current page', () => {
     const request = mockRequest({
-      path: '/claims',
-      yar: { get: () => ({ name: 'Test User' }) }
+      path: '/user',
+      yar: { get: () => ({ roles: ['Platform.Demo.User'] }) }
     })
 
-    expect(buildNavigation(request)).toEqual([
-      { current: false, text: 'Home', href: '/' },
-      { current: false, text: 'About', href: '/about' },
-      { current: true, text: 'My claims', href: '/claims' },
-      { current: false, text: 'Admin', href: '/admin' },
-      { current: undefined, text: 'Sign out', href: '/logout' }
-    ])
+    expect(buildNavigation(request)).toContainEqual({
+      text: 'User page',
+      href: '/user',
+      current: true
+    })
   })
 
   test('Should not show the signed-in links when there is no session', () => {

@@ -72,7 +72,7 @@ describe('#entraAuth', () => {
       expect(roleCheckProblem()).toContain('ENTRA_ID_API_SCOPE')
     })
 
-    test('Does not warn when the scope is set or no role is required', () => {
+    test('Warns only when a role is set and the scope is not', () => {
       restore = setConfig({
         'auth.entraId.requiredRole': 'Platform.Demo.User',
         'auth.entraId.apiScope': 'api://x/.default'
@@ -82,9 +82,18 @@ describe('#entraAuth', () => {
 
       restore = setConfig({
         'auth.entraId.requiredRole': '',
+        'auth.entraId.adminRole': '',
         'auth.entraId.apiScope': ''
       })
       expect(roleCheckProblem()).toBeNull()
+      restore()
+
+      restore = setConfig({
+        'auth.entraId.requiredRole': '',
+        'auth.entraId.adminRole': 'Platform.Demo.Admin',
+        'auth.entraId.apiScope': ''
+      })
+      expect(roleCheckProblem()).toContain('ENTRA_ID_API_SCOPE')
     })
 
     test('Lists the Entra settings that are not set', () => {

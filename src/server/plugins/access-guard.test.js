@@ -88,82 +88,127 @@ describe('#accessGuard', () => {
     expect(payload).not.toContain('new page')
   })
 
-  test('Does not check the role when ENTRA_ID_REQUIRED_ROLE is empty', async () => {
+  async function statusOf(cookie, urls) {
+    const result = {}
+    for (const url of urls) {
+      result[url] = (
+        await server.inject({ url, headers: { cookie } })
+      ).statusCode
+    }
+    return result
+  }
+
+  test.each([
+    [['Platform.Demo.User'], { '/claims': 200, '/user': 200, '/admin': 403 }],
+    [['Platform.Demo.Admin'], { '/claims': 200, '/user': 403, '/admin': 200 }],
+    [
+      ['Platform.Demo.User', 'Platform.Demo.Admin'],
+      { '/claims': 200, '/user': 200, '/admin': 200 }
+    ],
+    [[], { '/claims': 403, '/user': 403, '/admin': 403 }]
+  ])('Gives a user with roles %j %j', async (userRoles, expected) => {
+    roles = userRoles
+    const cookie = await signIn()
+
+    expect(await statusOf(cookie, Object.keys(expected))).toEqual(expected)
+  })
+
+  test('Names both roles on the 403 of a page open to either role', async () => {
+    roles = []
+    const cookie = await signIn()
+
+    const { payload } = await server.inject({
+      url: '/claims',
+      headers: { cookie }
+    })
+
+    expect(payload).toContain('one of these roles')
+    expect(payload).toContain('Platform.Demo.User')
+    expect(payload).toContain('Platform.Demo.Admin')
+  })
+
+  test.each([
+    ['/user', 'Platform.Demo.User', ['Platform.Demo.Admin']],
+    ['/admin', 'Platform.Demo.Admin', ['Platform.Demo.User']]
+  ])("Names only %s's role on its 403", async (url, role, userRoles) => {
+    roles = userRoles
+    const cookie = await signIn()
+
+    const { statusCode, payload } = await server.inject({
+      url,
+      headers: { cookie }
+    })
+
+    expect(statusCode).toBe(403)
+    expect(payload).toContain(`The required role is`)
+    expect(payload).toContain(role)
+    expect(payload).not.toContain('Your roles')
+  })
+
+  test('Without ENTRA_ID_ADMIN_ROLE, /admin is open and other pages need the user role', async () => {
+    const reset = setConfig({ 'auth.entraId.adminRole': '' })
+    try {
+      roles = []
+      const cookie = await signIn()
+
+      expect(await statusOf(cookie, ['/admin', '/claims', '/user'])).toEqual({
+        '/admin': 200,
+        '/claims': 403,
+        '/user': 403
+      })
+    } finally {
+      reset()
+    }
+  })
+
+  test('Without ENTRA_ID_REQUIRED_ROLE, /user is open and other pages need the admin role', async () => {
     const reset = setConfig({ 'auth.entraId.requiredRole': '' })
     try {
       roles = []
       const cookie = await signIn()
 
-      const { statusCode } = await server.inject({
-        url: '/new-page',
-        headers: { cookie }
+      expect(await statusOf(cookie, ['/user', '/claims', '/admin'])).toEqual({
+        '/user': 200,
+        '/claims': 403,
+        '/admin': 403
       })
-
-      expect(statusCode).toBe(200)
     } finally {
       reset()
     }
   })
 
-  test('Lets a user with only the admin role see /admin, but not the other pages', async () => {
-    roles = ['Platform.Demo.Admin']
-    const cookie = await signIn()
-
-    const admin = await server.inject({ url: '/admin', headers: { cookie } })
-    const other = await server.inject({
-      url: '/new-page',
-      headers: { cookie }
+  test('Does not check roles when both role settings are empty', async () => {
+    const reset = setConfig({
+      'auth.entraId.requiredRole': '',
+      'auth.entraId.adminRole': ''
     })
-
-    expect(admin.statusCode).toBe(200)
-    expect(admin.payload).toContain('Admin page')
-    expect(other.statusCode).toBe(403)
-    expect(other.payload).toContain('Platform.Demo.User')
-  })
-
-  test('Shows a 403 naming the admin role on /admin to a user with only the first role', async () => {
-    const cookie = await signIn()
-
-    const { statusCode, payload } = await server.inject({
-      url: '/admin',
-      headers: { cookie }
-    })
-
-    expect(statusCode).toBe(403)
-    expect(payload).toContain('Platform.Demo.Admin')
-    expect(payload).not.toContain('Your roles')
-  })
-
-  test('Lets a user with both roles see both pages', async () => {
-    roles = ['Platform.Demo.User', 'Platform.Demo.Admin']
-    const cookie = await signIn()
-
-    const admin = await server.inject({ url: '/admin', headers: { cookie } })
-    const claims = await server.inject({ url: '/claims', headers: { cookie } })
-
-    expect(admin.statusCode).toBe(200)
-    expect(claims.statusCode).toBe(200)
-  })
-
-  test('Does not check the admin role when ENTRA_ID_ADMIN_ROLE is empty', async () => {
-    const reset = setConfig({ 'auth.entraId.adminRole': '' })
     try {
+      roles = []
       const cookie = await signIn()
 
-      const { statusCode } = await server.inject({
-        url: '/admin',
-        headers: { cookie }
+      expect(
+        await statusOf(cookie, ['/new-page', '/claims', '/user', '/admin'])
+      ).toEqual({
+        '/new-page': 200,
+        '/claims': 200,
+        '/user': 200,
+        '/admin': 200
       })
-
-      expect(statusCode).toBe(200)
     } finally {
       reset()
     }
   })
 
-  test.each(['/admin/', '/%61dmin', '/admin?x=1'])(
-    'Still asks for the admin role on %s',
-    async (url) => {
+  test.each([
+    ['/admin/', 'Platform.Demo.User', 'Platform.Demo.Admin'],
+    ['/%61dmin', 'Platform.Demo.User', 'Platform.Demo.Admin'],
+    ['/admin?x=1', 'Platform.Demo.User', 'Platform.Demo.Admin'],
+    ['/user/', 'Platform.Demo.Admin', 'Platform.Demo.User'],
+    ['/%75ser', 'Platform.Demo.Admin', 'Platform.Demo.User']
+  ])(
+    'Still asks for the page role on %s',
+    async (url, heldRole, neededRole) => {
+      roles = [heldRole]
       const cookie = await signIn()
 
       const { statusCode, payload } = await server.inject({
@@ -172,45 +217,35 @@ describe('#accessGuard', () => {
       })
 
       expect(statusCode).toBe(403)
-      expect(payload).toContain('Platform.Demo.Admin')
+      expect(payload).toContain(neededRole)
     }
   )
 
-  test('Gives a user with no roles a 403 on /admin', async () => {
-    roles = []
-    const cookie = await signIn()
-
-    const { statusCode } = await server.inject({
-      url: '/admin',
-      headers: { cookie }
-    })
-
-    expect(statusCode).toBe(403)
-  })
-
   test.each([
-    [['Platform.Demo.User'], '/claims'],
-    [['Platform.Demo.Admin'], '/admin'],
-    [['Platform.Demo.User', 'Platform.Demo.Admin'], '/claims'],
-    [[], '/claims']
+    [['Platform.Demo.User']],
+    [['Platform.Demo.Admin']],
+    [['Platform.Demo.User', 'Platform.Demo.Admin']]
   ])(
-    'Sends a user with roles %j to %s after sign-in',
-    async (userRoles, path) => {
+    'Sends a user with roles %j to /claims after sign-in',
+    async (userRoles) => {
       roles = userRoles
 
       const response = await server.inject('/signin-oidc?code=abc&state=xyz')
 
       expect(response.statusCode).toBe(302)
-      expect(response.headers.location).toBe(path)
+      expect(response.headers.location).toBe('/claims')
     }
   )
 
-  test('Sends a signed-out user to sign in from /admin', async () => {
-    const { statusCode, headers } = await server.inject('/admin')
+  test.each(['/user', '/admin'])(
+    'Sends a signed-out user to sign in from %s',
+    async (url) => {
+      const { statusCode, headers } = await server.inject(url)
 
-    expect(statusCode).toBe(302)
-    expect(headers.location).toBe('/signin-oidc')
-  })
+      expect(statusCode).toBe(302)
+      expect(headers.location).toBe('/signin-oidc')
+    }
+  )
 
   test('Lets a user without the role sign out', async () => {
     roles = []

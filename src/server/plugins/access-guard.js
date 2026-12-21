@@ -29,25 +29,19 @@ function isPublicPath(path) {
   return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
 }
 
-const adminPaths = new Set(['/admin'])
-
-export function requiredRoleFor(path) {
-  return adminPaths.has(path)
-    ? config.get('auth.entraId.adminRole')
-    : config.get('auth.entraId.requiredRole')
+export function rolesFor(path) {
+  const userRole = config.get('auth.entraId.requiredRole')
+  const adminRole = config.get('auth.entraId.adminRole')
+  const roles = { '/user': [userRole], '/admin': [adminRole] }[path] ?? [
+    userRole,
+    adminRole
+  ]
+  return roles.filter(Boolean)
 }
 
-export function hasRequiredRole(user, requiredRole) {
-  return !requiredRole || Boolean(user?.roles?.includes(requiredRole))
-}
-
-export function landingPathFor(user) {
-  const claimsRole = requiredRoleFor('/claims')
-  const adminRole = requiredRoleFor('/admin')
-  if (hasRequiredRole(user, claimsRole) || !adminRole) {
-    return '/claims'
-  }
-  return hasRequiredRole(user, adminRole) ? '/admin' : '/claims'
+export function canOpen(user, path) {
+  const roles = rolesFor(path)
+  return roles.length === 0 || roles.some((role) => user?.roles?.includes(role))
 }
 
 function guard(request, h) {
@@ -70,16 +64,12 @@ function guard(request, h) {
     request.app.sessionRenewed = true
   }
 
-  const requiredRole = requiredRoleFor(request.path)
-  if (
-    !hasRequiredRole(user, requiredRole) &&
-    !signedInOnlyPaths.has(request.path)
-  ) {
+  if (!canOpen(user, request.path) && !signedInOnlyPaths.has(request.path)) {
     return h
       .view('error/forbidden', {
         pageTitle: 'You do not have access',
         heading: statusCodes.forbidden,
-        requiredRole
+        requiredRoles: rolesFor(request.path)
       })
       .code(statusCodes.forbidden)
       .takeover()
