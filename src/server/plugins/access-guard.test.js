@@ -21,11 +21,11 @@ describe('#accessGuard', () => {
     )
     restore = setConfig(entraSettings)
     server = await createServer()
-    server.route({
-      method: 'GET',
-      path: '/new-page',
-      handler: () => 'new page'
-    })
+    server.route([
+      { method: 'GET', path: '/new-page', handler: () => 'new page' },
+      { method: 'GET', path: '/admin/reports', handler: () => 'admin child' },
+      { method: 'GET', path: '/user/{id}', handler: () => 'user child' }
+    ])
     await server.initialize()
     server.plugins['hapi-auth-oidc'].oidc.callback = vi.fn(async () => ({
       accessToken: fakeJwt({ roles }),
@@ -220,6 +220,51 @@ describe('#accessGuard', () => {
       expect(payload).toContain(neededRole)
     }
   )
+
+  test.each([
+    ['/admin/reports', 'Platform.Demo.User', 'Platform.Demo.Admin'],
+    ['/user/1', 'Platform.Demo.Admin', 'Platform.Demo.User']
+  ])(
+    'Asks for the page role on a page under it, %s',
+    async (url, heldRole, neededRole) => {
+      roles = [heldRole]
+      const cookie = await signIn()
+
+      const { statusCode, payload } = await server.inject({
+        url,
+        headers: { cookie }
+      })
+
+      expect(statusCode).toBe(403)
+      expect(payload).toContain(neededRole)
+    }
+  )
+
+  test('Gives a 403 on HEAD /admin without the admin role', async () => {
+    const cookie = await signIn()
+
+    const { statusCode } = await server.inject({
+      method: 'HEAD',
+      url: '/admin',
+      headers: { cookie }
+    })
+
+    expect(statusCode).toBe(403)
+  })
+
+  test('Without ENTRA_ID_REQUIRED_ROLE, a user with only the user role cannot open /claims', async () => {
+    const reset = setConfig({ 'auth.entraId.requiredRole': '' })
+    try {
+      const cookie = await signIn()
+
+      expect(await statusOf(cookie, ['/claims', '/user'])).toEqual({
+        '/claims': 403,
+        '/user': 200
+      })
+    } finally {
+      reset()
+    }
+  })
 
   test.each([
     [['Platform.Demo.User']],

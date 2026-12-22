@@ -29,14 +29,20 @@ function isPublicPath(path) {
   return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
 }
 
+function isUnder(path, prefix) {
+  return path === prefix || path.startsWith(`${prefix}/`)
+}
+
 export function rolesFor(path) {
   const userRole = config.get('auth.entraId.requiredRole')
   const adminRole = config.get('auth.entraId.adminRole')
-  const roles = { '/user': [userRole], '/admin': [adminRole] }[path] ?? [
-    userRole,
-    adminRole
-  ]
-  return roles.filter(Boolean)
+  if (isUnder(path, '/admin')) {
+    return [adminRole].filter(Boolean)
+  }
+  if (isUnder(path, '/user')) {
+    return [userRole].filter(Boolean)
+  }
+  return [userRole, adminRole].filter(Boolean)
 }
 
 export function canOpen(user, path) {

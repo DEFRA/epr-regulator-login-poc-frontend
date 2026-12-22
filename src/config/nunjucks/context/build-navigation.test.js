@@ -1,10 +1,24 @@
 import { buildNavigation } from './build-navigation.js'
+import { setConfig } from '#/test-helpers/entra.js'
 
 function mockRequest(options) {
   return { ...options }
 }
 
 describe('#buildNavigation', () => {
+  let restore
+
+  beforeEach(() => {
+    restore = setConfig({
+      'auth.entraId.requiredRole': 'Platform.Demo.User',
+      'auth.entraId.adminRole': 'Platform.Demo.Admin'
+    })
+  })
+
+  afterEach(() => {
+    restore()
+  })
+
   test('Should provide expected navigation details', () => {
     expect(
       buildNavigation(mockRequest({ path: '/non-existent-path' }))
