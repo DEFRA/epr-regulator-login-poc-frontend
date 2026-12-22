@@ -1,22 +1,19 @@
+import { canOpen, isCurrent, pages } from '#/server/common/pages.js'
+
 export function buildNavigation(request) {
-  let signedIn = false
+  let user = null
   try {
-    signedIn = Boolean(request?.yar?.get('user'))
+    user = request?.yar?.get('user') ?? null
   } catch {
     // no session on requests that never matched a route, such as a 404
   }
-  return [
-    { text: 'Home', href: '/', current: request?.path === '/' },
-    { text: 'About', href: '/about', current: request?.path === '/about' },
-    ...(signedIn
-      ? [
-          {
-            text: 'My claims',
-            href: '/claims',
-            current: request?.path === '/claims'
-          },
-          { text: 'Sign out', href: '/logout' }
-        ]
-      : [])
-  ]
+  const links = pages
+    .filter((page) => page.menu)
+    .filter((page) => page.auth === false || (user && canOpen(user, page.href)))
+    .map(({ text, href }) => ({
+      text,
+      href,
+      current: isCurrent(request?.path, href)
+    }))
+  return user ? [...links, { text: 'Sign out', href: '/logout' }] : links
 }

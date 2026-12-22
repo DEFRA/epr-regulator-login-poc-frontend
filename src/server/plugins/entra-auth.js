@@ -4,6 +4,7 @@ import {
 } from '@defra/hapi-auth-oidc'
 
 import { config } from '#/config/config.js'
+import { roleSettings } from '#/server/common/pages.js'
 
 const OUTBOUND_TIMEOUT_SECONDS = 20
 
@@ -35,9 +36,9 @@ export function missingEntraSettings() {
 }
 
 export function roleCheckProblem() {
-  const entra = config.get('auth.entraId')
-  return entra.requiredRole && !entra.apiScope
-    ? 'ENTRA_ID_REQUIRED_ROLE is set but ENTRA_ID_API_SCOPE is not, so no roles reach the app and every user will get a 403'
+  const anyRoleSet = Object.values(roleSettings).some((key) => config.get(key))
+  return anyRoleSet && !config.get('auth.entraId.apiScope')
+    ? 'An app role is set but ENTRA_ID_API_SCOPE is not, so no roles reach the app and every page that needs a role will give a 403'
     : null
 }
 

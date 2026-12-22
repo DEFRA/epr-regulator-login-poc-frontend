@@ -1,23 +1,9 @@
-import { config } from '#/config/config.js'
 import {
   hasSessionRunOut,
   renewSession
 } from '#/server/common/helpers/session-timeout.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-
-const publicPaths = new Set([
-  '/',
-  '/about',
-  '/cookies',
-  '/health',
-  '/favicon.ico',
-  '/signin-oidc',
-  '/logout',
-  '/signed-out',
-  '/session-expired'
-])
-
-const signedInOnlyPaths = new Set(['/session/extend'])
+import { canOpen, pageFor, rolesFor } from '#/server/common/pages.js'
 
 export const RESUME_PARAM = 'resume'
 
@@ -25,17 +11,9 @@ function isResume(request) {
   return request.method === 'get' && request.query?.[RESUME_PARAM] === '1'
 }
 
-function isPublicPath(path) {
-  return publicPaths.has(path) || path.startsWith(`${config.get('assetPath')}/`)
-}
-
-export function hasRequiredRole(user) {
-  const requiredRole = config.get('auth.entraId.requiredRole')
-  return !requiredRole || Boolean(user?.roles?.includes(requiredRole))
-}
-
 function guard(request, h) {
-  if (isPublicPath(request.path)) {
+  const page = pageFor(request.path)
+  if (page.auth === false) {
     return h.continue
   }
 
@@ -49,17 +27,17 @@ function guard(request, h) {
     return h.redirect('/signin-oidc').takeover()
   }
 
-  if (!signedInOnlyPaths.has(request.path) && !isResume(request)) {
+  if (page.renewSession !== false && !isResume(request)) {
     renewSession(request.yar)
     request.app.sessionRenewed = true
   }
 
-  if (!hasRequiredRole(user) && !signedInOnlyPaths.has(request.path)) {
+  if (!canOpen(user, request.path)) {
     return h
       .view('error/forbidden', {
         pageTitle: 'You do not have access',
         heading: statusCodes.forbidden,
-        requiredRole: config.get('auth.entraId.requiredRole')
+        requiredRoles: rolesFor(request.path)
       })
       .code(statusCodes.forbidden)
       .takeover()
