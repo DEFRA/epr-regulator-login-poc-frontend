@@ -1,4 +1,4 @@
-import { config } from '#/config/config.js'
+import { rolesFor } from '#/server/common/pages.js'
 
 export const adminController = {
   handler(request, h) {
@@ -6,7 +6,7 @@ export const adminController = {
     return h.view('admin/index', {
       pageTitle: 'Admin page',
       heading: 'Admin page',
-      adminRole: config.get('auth.entraId.adminRole'),
+      pageRoles: rolesFor('/admin'),
       userName: user?.name,
       roles: user?.roles ?? []
     })

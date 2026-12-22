@@ -1,4 +1,4 @@
-import { config } from '#/config/config.js'
+import { rolesFor } from '#/server/common/pages.js'
 
 export const userController = {
   handler(request, h) {
@@ -6,7 +6,7 @@ export const userController = {
     return h.view('user/index', {
       pageTitle: 'User page',
       heading: 'User page',
-      userRole: config.get('auth.entraId.requiredRole'),
+      pageRoles: rolesFor('/user'),
       userName: user?.name,
       roles: user?.roles ?? []
     })

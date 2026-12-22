@@ -89,6 +89,38 @@ describe('#buildNavigation', () => {
     })
   })
 
+  test('Shows the admin page to everyone signed in when ENTRA_ID_ADMIN_ROLE is empty', () => {
+    const reset = setConfig({ 'auth.entraId.adminRole': '' })
+    try {
+      const request = mockRequest({
+        path: '/',
+        yar: { get: () => ({ roles: [] }) }
+      })
+
+      expect(buildNavigation(request).map(({ text }) => text)).toEqual([
+        'Home',
+        'About',
+        'Admin page',
+        'Sign out'
+      ])
+    } finally {
+      reset()
+    }
+  })
+
+  test('Marks the role page current on a page under it', () => {
+    const request = mockRequest({
+      path: '/user/1',
+      yar: { get: () => ({ roles: ['Platform.Demo.User'] }) }
+    })
+
+    expect(buildNavigation(request)).toContainEqual({
+      text: 'User page',
+      href: '/user',
+      current: true
+    })
+  })
+
   test('Should not show the signed-in links when there is no session', () => {
     const request = mockRequest({
       path: '/',

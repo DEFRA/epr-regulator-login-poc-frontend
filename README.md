@@ -223,7 +223,7 @@ It is designed to encourage use and re-use of information freely and flexibly, w
 
 ## Entra ID sign-in proof of concept (ELSP-486 / AMCR-540)
 
-Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. Two app roles give different pages: `/user` needs the user role (`ENTRA_ID_REQUIRED_ROLE`), `/admin` needs the admin role (`ENTRA_ID_ADMIN_ROLE`), and every other route that is not on the public list, `/claims` included, needs either role. The check is in `src/server/plugins/access-guard.js` (an `onPreHandler` hook, so a page added later is protected by default). The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out), and the `login_hint` claim used as `logout_hint`; the access and refresh tokens are not kept.
+Sign in with Microsoft Entra ID, then `/claims` lists the claims held about the signed-in user (ID token claims, access token claims and app roles). Nothing else: no backend calls, no account lookup. Two app roles give different pages: `/user` needs the user role (`ENTRA_ID_REQUIRED_ROLE`), `/admin` needs the admin role (`ENTRA_ID_ADMIN_ROLE`), and every other route that is not on the public list, `/claims` included, needs either role. Pages, menu links and roles are listed once in `src/server/common/pages.js`: `auth: false` makes a page public, `roles` lists the roles that open it (`user`, `admin`; empty means any signed-in user), and `menu: true` puts it in the navigation for users who can open it. `children: true` (on `/user` and `/admin`) gives pages under it the same roles; any other page not listed needs either role, so a page added later is protected by default. `src/server/plugins/access-guard.js` (an `onPreHandler` hook) and the navigation both read that list. The session holds the claims for display and the ID token (server-side only, used as `id_token_hint` on sign out), and the `login_hint` claim used as `logout_hint`; the access and refresh tokens are not kept.
 
 | Path                                     | Auth                               | What                                                                                |
 | ---------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------- |
@@ -290,10 +290,10 @@ sequenceDiagram
     App->>App: Validate ID token, read claims and roles (session keeps claims and the ID token only)
     App-->>User: 302 /claims (session cookie set)
     User->>App: GET /claims
-    alt user holds the required role
+    alt user holds the user or admin role
         App-->>User: 200 page listing the user's claims and roles
     else role missing
-        App-->>User: 403 page naming the required role
+        App-->>User: 403 page naming both roles
     end
 
     Note over User,App: Sign out

@@ -128,10 +128,10 @@ describe('#accessGuard', () => {
   })
 
   test.each([
-    ['/user', 'Platform.Demo.User', ['Platform.Demo.Admin']],
-    ['/admin', 'Platform.Demo.Admin', ['Platform.Demo.User']]
-  ])("Names only %s's role on its 403", async (url, role, userRoles) => {
-    roles = userRoles
+    ['/user', 'Platform.Demo.User', 'Platform.Demo.Admin'],
+    ['/admin', 'Platform.Demo.Admin', 'Platform.Demo.User']
+  ])("Names only %s's role on its 403", async (url, role, otherRole) => {
+    roles = [otherRole]
     const cookie = await signIn()
 
     const { statusCode, payload } = await server.inject({
@@ -142,6 +142,7 @@ describe('#accessGuard', () => {
     expect(statusCode).toBe(403)
     expect(payload).toContain(`The required role is`)
     expect(payload).toContain(role)
+    expect(payload).not.toContain(otherRole)
     expect(payload).not.toContain('Your roles')
   })
 
