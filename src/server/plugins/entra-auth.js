@@ -38,7 +38,7 @@ export function missingEntraSettings() {
 export function roleCheckProblem() {
   const anyRoleSet = Object.values(roleSettings).some((key) => config.get(key))
   return anyRoleSet && !config.get('auth.entraId.apiScope')
-    ? 'ENTRA_ID_REQUIRED_ROLE or ENTRA_ID_ADMIN_ROLE is set but ENTRA_ID_API_SCOPE is not, so no roles reach the app and every page that needs a role will give a 403'
+    ? 'An app role is set but ENTRA_ID_API_SCOPE is not, so no roles reach the app and every page that needs a role will give a 403'
     : null
 }
 

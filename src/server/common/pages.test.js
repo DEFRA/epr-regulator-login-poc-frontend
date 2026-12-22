@@ -52,6 +52,22 @@ describe('#pages', () => {
     }
   })
 
+  test('Has exactly the public pages', () => {
+    expect(
+      pages.filter((page) => page.auth === false).map(({ href }) => href)
+    ).toEqual([
+      '/',
+      '/about',
+      '/cookies',
+      '/health',
+      '/favicon.ico',
+      '/signin-oidc',
+      '/logout',
+      '/signed-out',
+      '/session-expired'
+    ])
+  })
+
   test.each(['/about/x', '/signed-out/x', '/logoutx'])(
     'Does not treat %s as public',
     (path) => {
@@ -83,7 +99,9 @@ describe('#pages', () => {
   test.each([
     ['/user/1', '/user', true],
     ['/claims/x', '/claims', false],
-    ['/users', '/user', false]
+    ['/users', '/user', false],
+    ['/about/x', '/about', false],
+    [undefined, '/user', false]
   ])('isCurrent(%s, %s) is %s', (path, href, expected) => {
     expect(isCurrent(path, href)).toBe(expected)
   })
