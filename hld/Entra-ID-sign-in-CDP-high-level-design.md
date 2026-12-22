@@ -121,7 +121,7 @@ Locally the same flow runs against `defradev`, except that step 5 uses a short-l
 
 ## Sign-out and session expiry
 
-Clicking **Sign out** ends our session and the Microsoft session. A timeout ends only our session.
+Clicking **Sign out** ends our session and the Microsoft session. A timeout ends only our session: the regulator sees a signed-out page, but if they click **Sign in again** they are signed straight back in, because the Microsoft session is still active. See [Options for a timed-out session](#options-for-a-timed-out-session).
 
 ### Signing out
 
@@ -218,7 +218,14 @@ The server enforces the time limits, which can be set for each environment in CD
 1. **Activity keeps the session going.** Opening a protected page renews it, and so does using the mouse, keyboard, scroll or touch.
 2. **A warning appears before the end.** It counts down and offers **Stay signed in** or **Sign out**. Near the maximum time it offers only **Sign out**.
 3. **At zero, our session ends.** The regulator sees "Your session has ended" (`/session-expired`) with a link to sign in again.
-4. **The Microsoft session stays active,** so signing in again may not ask for a password.
+4. **The Microsoft session stays active.** Only the **Sign out** button goes to Entra ID's sign-out page. If the regulator clicks **Sign in again**, Entra ID signs them back in automatically, without asking for a password.
+
+### Options for a timed-out session
+
+Today a timeout ends only our session. To make the next sign-in ask for credentials, there are two options:
+
+1. **Force a sign-out at Entra ID.** At zero, send the browser through the same Entra ID sign-out as the **Sign out** button. This ends the Microsoft session, so every app using that session is signed out too. A guest account sees the "Pick an account" page.
+2. **Force re-authentication on the next sign-in.** Update `@defra/hapi-auth-oidc` so the sign-in request can carry `max_age=0` (or `prompt=login`). Entra ID then asks for credentials even when the Microsoft session is active, and other apps are not signed out. The library cannot send these parameters today.
 
 Without JavaScript there is no warning, but the session still ends on time.
 
