@@ -2,7 +2,7 @@
 
 This is the design for AMCR-662 and answers its ten spike questions: the design for Entra ID sign-in on a CDP frontend (Q1), the code to build it from (Q2), how the service proves its identity to Entra ID (Q3), which environments need real Entra ID and what each needs (Q4 to Q8), and the design document and demo themselves (Q9, Q10). Regulators sign in with Defra's Entra ID using the authorization code flow with PKCE, and on CDP the service proves who it is with a federated credential from AWS instead of a client secret.
 
-The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. Authorisation uses Entra ID app roles, given to people through a `defradev` AD group (Q8). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
+The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. Authorisation uses Entra ID app roles, given to people through a `defradev` AD group (Q8). The ELSP-526 spike extends this to regulator nations and levels: both are app roles, and nothing comes from organisation data (see Regulator roles and nations). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
 
 ## Spike questions at a glance
 
@@ -307,7 +307,7 @@ Sign-in proves who the regulator is. Authorisation decides what they may do. Thi
 ### What the proof of concept does with roles
 
 - **It checks the roles on every page that needs sign-in.** A user without a role the page accepts gets a 403 page, "You do not have access" (demoed with the single `Platform.Demo.User` role). Emptying `ENTRA_ID_REQUIRED_ROLE` or `ENTRA_ID_ADMIN_ROLE` takes that role out of the check; emptying both turns the check off.
-- **Each role has its own page.** `/user` and pages under it need `Platform.Demo.User` (`ENTRA_ID_REQUIRED_ROLE`), `/admin` and pages under it need `Platform.Demo.Admin` (`ENTRA_ID_ADMIN_ROLE`), and `/claims` and any other signed-in page open to either role. A user with one role gets a 403 on the other role's page; the navigation shows only the links the user can open.
+- **Each role has its own page.** `/user` and pages under it need `Platform.Demo.User` (`ENTRA_ID_REQUIRED_ROLE`), `/admin` and pages under it need `Platform.Demo.Admin` (`ENTRA_ID_ADMIN_ROLE`), and `/claims` and any other signed-in page open to either role. A user with one role gets a 403 on the other role's page; the navigation shows only the links the user can open. One list in `src/server/common/pages.js` says which roles each page needs, and both the access guard and the navigation read it.
 - **A user outside the group can still sign in,** but sees only the open pages, because **Assignment required** is not turned on for the app. Turning it on blocks them at sign-in instead.
 - **Removing someone from the group takes effect at their next sign-in.** The role is read once and kept in the session, so someone already signed in keeps it until they sign out or the session ends (at most 8 hours after sign-in by default).
 
@@ -318,6 +318,149 @@ Sign-in proves who the regulator is. Authorisation decides what they may do. Thi
 - **Each new registration needs the same set-up:** the app role through the app roles request (`03`), and the group assigned to it. Test's registration will need this too (Q7).
 
 Production access in the `Defra` tenant works the same way through Defra IT and MyPortal. Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
+
+## Regulator roles and nations (ELSP-526)
+
+The ELSP-526 spike asked how a regulator's nation and level (Basic or Admin) reach the service. **Both are Entra ID app roles, and nothing else is used.** People join Entra security groups, each group carries app roles, and one person can be in several groups. A person acts for one nation only, so roles for two nations are an error. The proof of concept shows the mechanism with its two test roles (PR #16, merged); the real role names belong to AMCR-571.
+
+```mermaid
+flowchart LR
+    P["People"] -- "many to many" --> G["Entra security groups"]
+    G -- "many to many" --> R["App roles<br/>nation and level"]
+    R --> T["roles claim<br/>in the access token"]
+    T --> S[("Session<br/>read once at sign-in")]
+    S --> AG{"Access guard<br/>on every request"}
+    AG -- "holds a role the page needs" --> PG["Page"]
+    AG -- "no matching role" --> F["403 naming the roles"]
+```
+
+### The spike questions at a glance
+
+These are ELSP-526's nine questions, not AMCR-662's.
+
+| #   | Question                                              | Answer                                                                                                                                             | Who      |
+| --- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Q1  | How do we decide what a signed-in regulator can do?   | Each page lists the roles that may open it, and the access guard checks the `roles` claim on every request                                         | Done     |
+| Q2  | What does the decision draw on?                       | Entra groups and app roles only. No `ServiceRoleId`, `NationId` or `GetRegulatorNationId`: Manage Account will not hold regulator users (AMCR-553) | Done     |
+| Q3  | Where is it enforced?                                 | The frontend only, for this spike. Backend checks are a follow-on                                                                                  | Done     |
+| Q4  | Proof of concept                                      | PR #16: `/user` needs one role, `/admin` the other, `/claims` either                                                                               | Done     |
+| Q5  | How do we know which nation a user acts for?          | A nation role, in the same `roles` claim as the level. Options A and B below; two nations is an error under both                                   | AMCR-571 |
+| Q6  | How do we stop a user reaching another nation's data? | The app compares the record's nation with the user's nation role and gives a 403 when they differ. Not yet confirmed as a requirement              | App team |
+| Q7  | No role, an unrecognised role, or conflicting roles?  | The app refuses anything unexpected; see the table below                                                                                           | App team |
+| Q8  | How quickly does removing a role take effect?         | At the next sign-in. Someone already signed in keeps it until their session ends: at most 8 hours by default                                       | Done     |
+| Q9  | What does Admin allow beyond allocating cases?        | For the app team to decide. Any Admin-only page lists the Admin role, as `/admin` does                                                             | App team |
+
+**We read app roles, not the `groups` claim.** Roles have readable names, and Entra ID leaves the `groups` claim out of the token once a user is in more than 200 groups.
+
+**Enforcement is in the frontend for now (Q3).** The check runs on the server before any page handler, so hiding a link is never the only protection. ADR-155 and Re-Ex ADR 0046 both enforce in the backend too. A CDP backend must validate the token itself, because CDP has no `X-MS-CLIENT-PRINCIPAL` header. Until then a frontend check is a filter, not a boundary: a direct call to the backend skips it.
+
+### Nation as a role: options A and B (Q5)
+
+Today's `NationId` maps one to one onto a nation role. The names below are examples; AMCR-571 sets the real ones.
+
+| Today (`NationId`) | Regulator               | Option A role          | Option B nation role |
+| ------------------ | ----------------------- | ---------------------- | -------------------- |
+| 1                  | EA (England)            | `Regulator.EA.Admin`   | `Nation.EA`          |
+| 2                  | NIEA (Northern Ireland) | `Regulator.NIEA.Admin` | `Nation.NIEA`        |
+| 3                  | SEPA (Scotland)         | `Regulator.SEPA.Admin` | `Nation.SEPA`        |
+| 4                  | NRW (Wales)             | `Regulator.NRW.Admin`  | `Nation.NRW`         |
+
+There are two ways to set up the groups. Both reach the app as one flat list in the `roles` claim.
+
+- **Option A: one combined role per group.** An EA Admins group carries `Regulator.EA.Admin`.
+- **Option B: a nation role plus a level role.** An EA Admins group carries `Nation.EA` and `Regulator.Admin`.
+
+```mermaid
+flowchart LR
+    subgraph A["Option A: combined role"]
+        direction LR
+        PA["EA user"] --> GA1["EA Basic group"] --> RA1["Regulator.EA.Basic"]
+        PA --> GA2["EA Admins group"] --> RA2["Regulator.EA.Admin"]
+    end
+    subgraph B["Option B: nation role plus level role"]
+        direction LR
+        PB["EA user"] --> GB1["EA Basic group"] --> RB1["Nation.EA<br/>Regulator.Basic"]
+        PB --> GB2["EA Admins group"] --> RB2["Nation.EA<br/>Regulator.Admin"]
+    end
+```
+
+|                            | A: combined role           | B: nation role + level role |
+| -------------------------- | -------------------------- | --------------------------- |
+| Roles per registration     | 8                          | 6                           |
+| Role assignments per group | 1                          | 2                           |
+| An Admin-only page checks  | 4 roles, or reads the name | 1 role                      |
+| Roles for two nations      | Error                      | Error                       |
+
+Both are safe, so AMCR-571 can pick either.
+
+**Two nations is an error under both options.** Entra ID will not stop someone joining a second nation's group. The app counts the nations in the `roles` claim and, if there is more than one, shows an error page naming the roles, so the service desk can fix the groups. Today the same case makes `GetRegulatorNationId` return a 500.
+
+**Considered, not taken:**
+
+| Option                              | How                                                   | Why not                                                                               |
+| ----------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| C: separate nation and level groups | An EA group plus an Admins group, one role each       | Two memberships to keep in step; one without the other is a new invalid case          |
+| D: nation as a user attribute       | A single-valued attribute sent through claims mapping | Non-standard CCOE work and upkeep; creating and managing groups is a standard request |
+
+### Unexpected roles (Q7)
+
+The default is to refuse anything unexpected, as Re-Ex and `epr-live-service-function-app` do.
+
+| Case              | Proof of concept               | Real service                                                                   |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------ |
+| No role           | 403 naming the role            | The same; with **Assignment required** on, blocked on Microsoft's page instead |
+| Unrecognised role | Ignored, so treated as no role | The same                                                                       |
+| Basic and Admin   | Opens both pages               | App team decides                                                               |
+| Two nations       | Not tested (no nation roles)   | Error page naming the roles, under option A or B                               |
+
+Exceptions are role rules in the app, for example "any nation may read compliance schemes" from the Manage Account contract.
+
+### Removing a role (Q8)
+
+A removed role stops working at the next token Entra ID issues. Someone already signed in keeps it until their session ends.
+
+**In Entra ID:**
+
+- Roles are set when a token is issued; group changes reach new tokens within minutes.
+- An access token already issued keeps its roles until it expires, after 60 to 90 minutes.
+- Only direct members of a group get its app roles; nested groups do not pass them on.
+- Revoking someone's sessions or disabling their account blocks their next sign-in, not a session the service already holds.
+
+**In the service:**
+
+- Roles are read once at sign-in, and no refresh token is kept.
+- The session ends after inactivity, at `SESSION_MAX_AGE` (8 hours by default), or at sign-out (see Sign-out and session expiry).
+- Microsoft then signs the user back in, usually without a prompt, and the new token has the current roles.
+- With **Assignment required** on, a user who is in none of the groups is stopped on Microsoft's page.
+
+| To make it faster                     | Longest delay      | Cost                                              |
+| ------------------------------------- | ------------------ | ------------------------------------------------- |
+| Leave it as it is                     | 8 hours            | None                                              |
+| A shorter maximum session             | For example 1 hour | More silent sign-ins; can lose unsaved form input |
+| Re-check roles with the refresh token | The interval       | The refresh token stored in Redis; more code      |
+
+Leave it as it is for routine changes. Go faster only if leavers must lose access within 8 hours.
+
+### Granting access: entitlement management
+
+Entitlement management, part of Entra ID Governance, can control who joins the groups: someone requests access, it is approved, they become a member, and the membership expires or is reviewed. The token and the app do not change, and it works with option A or B.
+
+| Feature                                             | Helps with                                                      |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| An access package per group, requested in My Access | No ServiceNow ticket for each person                            |
+| Approval stages, such as an approver per nation     | Defra-side approval (AMCR-559)                                  |
+| Incompatible access packages and groups             | Blocks a second nation when it is requested (Q7)                |
+| Expiry and access reviews                           | Leavers and movers lose access (Q8)                             |
+| Connected organisations                             | Guests from other tenants, if devolved regulators use their own |
+
+Its limits:
+
+- People added to a group directly skip the incompatible check, so the app must still refuse two nations.
+- Removal still takes effect at the next sign-in (Q8).
+- It needs Entra ID P2 or Entra ID Governance licences: to confirm with CCOE.
+- CCOE must create the catalog, or delegate it to us. The groups must be cloud groups, not synced from on-premises AD. If this is not a standard request, it has the same drawback as option D.
+
+Ask CCOE whether it is a standard service. If not, plain group management through ServiceNow works, with no change to the app.
 
 ## Design document and demo (Q9 and Q10)
 
@@ -334,7 +477,15 @@ Sign-in is confirmed working against `defradev` locally and on CDP dev. CDP test
 - [ ] Name the backend API scope, if the frontend will call a backend, and make sure the backend accepts Entra ID access tokens.
 - [ ] Keep the `/claims` debug page out of production, because it shows personal data. It blurs personal claim values by default (`CLAIMS_BLUR`), for demos.
 - [x] Find out who manages `defradev` groups and app roles: our team owns the group; otherwise a ServiceNow request to CCOE, about a day (Q8).
-- [ ] Decide how the real service enforces roles: which routes check which role, and whether to turn on **Assignment required**.
+- [x] Decide how roles and nations reach the service: Entra ID app roles through groups, checked in the frontend (ELSP-526).
+- [ ] Decide whether to turn on **Assignment required**.
+- [ ] Agree the nation and level role names, option A or B (AMCR-571).
+- [ ] Create the regulator groups in the `Defra` tenant, with Defra-side approval (CCOE, AMCR-559).
+- [ ] Ask CCOE whether entitlement management is a standard service: licences, catalog and delegation.
+- [ ] Build nation scoping, the compliance-scheme exception and the two-nations error page (app team, ELSP-526 Q6 and Q7).
+- [ ] Decide what Admin allows beyond allocating cases (app team, ELSP-526 Q9).
+- [ ] Confirm that up to 8 hours is fast enough for a removed role to take effect (ELSP-526 Q8).
+- [ ] Add token and role checks in the backend (backend team, ELSP-526 Q3).
 - [ ] Move this document to Confluence and link it from AMCR-498 (Q9).
 - [ ] Demo the design to the wider team and record the agreement on AMCR-662 (Q10).
 - [ ] Raise and link follow-on tickets (AMCR-662 AC3), for example the remaining registration requests, test users and the Confluence move.
