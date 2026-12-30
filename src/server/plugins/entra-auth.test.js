@@ -137,4 +137,38 @@ describe('#entraAuth', () => {
       expect(missingEntraSettings()).toEqual([])
     })
   })
+
+  describe('#useHttp', () => {
+    test('Allows an http authority outside production', async () => {
+      await start({
+        ...entraSettings,
+        'auth.entraId.authority': 'http://localhost:3010'
+      })
+
+      const response = await server.inject('/signin-oidc')
+
+      expect(response.statusCode).toBe(302)
+    })
+
+    test('Allows an https authority', async () => {
+      await start(entraSettings)
+
+      const response = await server.inject('/signin-oidc')
+
+      expect(response.statusCode).toBe(302)
+    })
+
+    test('Blocks an http authority in production', async () => {
+      await start({
+        ...entraSettings,
+        'auth.entraId.authority': 'http://localhost:3010',
+        isProduction: true
+      })
+
+      const response = await server.inject('/signin-oidc')
+
+      expect(response.statusCode).toBe(503)
+      expect(response.payload).toContain('Sign in unavailable')
+    })
+  })
 })

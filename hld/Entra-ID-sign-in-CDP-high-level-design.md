@@ -2,7 +2,7 @@
 
 This is the design for AMCR-662 and answers its ten spike questions: the design for Entra ID sign-in on a CDP frontend (Q1), the code to build it from (Q2), how the service proves its identity to Entra ID (Q3), which environments need real Entra ID and what each needs (Q4 to Q8), and the design document and demo themselves (Q9, Q10). Regulators sign in with Defra's Entra ID using the authorization code flow with PKCE, and on CDP the service proves who it is with a federated credential from AWS instead of a client secret.
 
-The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. Authorisation uses Entra ID app roles, given to people through a `defradev` AD group (Q8). The ELSP-526 spike extends this to regulator nations and levels: both are app roles, and nothing comes from organisation data (see Regulator roles and nations). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
+The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`; its `main` branch has the sign-in code (merged from `elsp-486-entra-claims-poc`). It is deployed to CDP dev. Sign-in against `defradev` is confirmed working locally and on CDP dev; it has not been tested on CDP test yet. Authorisation uses Entra ID app roles, given to people through a `defradev` AD group (Q8). The ELSP-526 spike extends this to regulator nations and levels: both are app roles, and nothing comes from organisation data (see Regulator roles and nations). The ELSP-530 spike answers how developers and automated tests sign in without the real Entra ID (see Signing in without the real Entra ID). Who gets access in production, and how it is removed, belongs to AMCR-540 Q5 and AMCR-541.
 
 ## Spike questions at a glance
 
@@ -16,8 +16,8 @@ The proof-of-concept service from AMCR-671 is `epr-regulator-login-poc-frontend`
 | Q6  | What does each environment need?                                         | Its own app registration (local reuses dev's), a redirect URL pair, a federated credential on CDP, a session secret; proxy access is already in place                                                                                                                                                                                                                                  | What each environment needs             |
 | Q7  | One `defradev` registration or one each?                                 | One each: dev, test and later perf-test each get their own `defradev` registration, and local reuses dev's. Later, ext-test and prod each get their own in the `Defra` tenant                                                                                                                                                                                                          | One registration per environment        |
 | Q8  | How are `defradev` test users created and given app roles, and by whom?  | Dev's registration has two app roles: `Platform.Demo.User`, assigned to the `defradev` group `AAG-Users-EPR-PlatformEngineers`, and `Platform.Demo.Admin`, assigned by CCOE to the `defradev` group `AAG-Users-EPR-Delivery`. Our team owns `AAG-Users-EPR-PlatformEngineers`, so we add and remove testers there ourselves; otherwise it is a ServiceNow request to CCOE, about a day | Authorisation: app roles and AD groups  |
-| Q9  | Is there a living design document?                                       | This document. It still needs moving to Confluence and linking from AMCR-498                                                                                                                                                                                                                                                                                                           | Design document and demo                |
-| Q10 | Has the design been shown to the team and agreed?                        | Not yet                                                                                                                                                                                                                                                                                                                                                                                | Design document and demo                |
+| Q9  | Is there a living design document?                                       | This document, on Confluence (page 6649251306). Still to do: link it from AMCR-498                                                                                                                                                                                                                                                                                                     | Design document and demo                |
+| Q10 | Has the design been shown to the team and agreed?                        | Yes — shown to our team on 27 November (ELSP-508) and to the regulator team the same week; both were happy with it (Kevin Rogers, AMCR-662, 2026-12-01)                                                                                                                                                                                                                                | Design document and demo                |
 
 ## Decisions
 
@@ -469,10 +469,63 @@ Its limits:
 
 Ask CCOE whether it is a standard service. If not, plain group management through ServiceNow works, with no change to the app.
 
+## Signing in without the real Entra ID (ELSP-530)
+
+The ELSP-530 spike answered how developers and automated tests sign in without the real Entra ID. The answer, confirmed by running a full offline sign-in end to end on 2026-12-29: **automated tests keep faking Entra at the `fetch` level; developers who cannot reach `defradev` run `epr-re-ex-entra-stub` as a local IdP; no new library is adopted.**
+
+### The four questions
+
+| #   | Question                                                                     | Answer                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Do developers and automated tests need to sign in without the real Entra ID? | Automated tests: yes, and they already do it without any stub server — both PoC services fake Entra at the `fetch` level and forge JWTs. Developers: partly. AMCR-662 decided dev uses real `defradev`; the stub stays for local work where a developer cannot reach `defradev` (MFA, network).                                                                                                          |
+| Q2  | Which existing options could we use?                                         | Five candidates; two are real: `epr-re-ex-entra-stub` (a full OIDC IdP mock whose users carry roles) and fetch-stubbing in tests (already in use). `@defra/hapi-auth-oidc`'s MockProvider is client-credential only — it does not mock user sign-in. `@defra/hapi-oidc-auth` has a full mock mode, but it is the library AMCR-662 decided not to build on. CDP's portal stub serves the CDP portal only. |
+| Q3  | Recommendation                                                               | Keep fetch-stub tests as the automated-test mechanism; use `epr-re-ex-entra-stub` for offline local dev; adopt no new library. Reasons: the tests already work without a stub server and can inject any `roles` claim; the stub gives developers a full IdP locally with role-carrying users; switching libraries would reverse the AMCR-662 decision.                                                   |
+| Q4  | How does a test user get a role?                                             | In tests: the fake-JWT helpers build the `roles` claim directly, so any role can be injected. Against the stub: each stub user in `users.js` carries a `roles` array, signed by the stub's token signer. Against real `defradev`: the app role is assigned through an AD group (ELSP-525).                                                                                                               |
+
+### The role mismatch (confirmed live)
+
+The stub's users carry the Re-Ex role vocabulary (`EPR.Regulator`, `EPR.Customer`, `Waste.Regulator.Standard`); the proof of concept gates pages on `Platform.Demo.User` and `Platform.Demo.Admin`. With the PoC's default role env, a stub user got a 403 on `/claims` — the mismatch is real, not theoretical. It is solved with env only, no code change: the offline recipe sets `ENTRA_ID_REQUIRED_ROLE=EPR.Regulator` and `ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard`, so the stub's own roles satisfy the app's role check (verified live: `ea@test.gov.uk` 200 on `/claims` and `/user`, 403 on `/admin`; `standard.regulator@test.gov.uk` 200 on `/claims` and `/admin`; `customer@test.gov.uk` 403 on all three). Aligning the vocabularies in the stub source is optional follow-on work; a JSON file of users and roles loadable locally was suggested for it (Tom, 2026-12-29; see FO-4).
+
+### What blocked the offline sign-in, and what fixed it
+
+Four things blocked a full offline sign-in. All four were fixed in a prototype and the flow then ran end to end: six hops clean, `/claims` returned 200 and rendered the signed-in user; sign-out then returned to `/signed-out` and the stub showed the login form again.
+
+| #   | Blocker                | What happened                                                                                                                                                                                                                     | Fix (prototype)                                                                                                                                                                                                                                                                                                                                                          |
+| --- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1  | Discovery path         | The PoC requests `${authority}/v2.0/.well-known/openid-configuration` (`src/server/plugins/entra-auth.js`), but the stub served discovery only at `/.well-known/openid-configuration`, so the PoC got a 404.                      | The stub gained a second discovery route at the `/v2.0/...` path (`authorize.js` + `server.js`). The PoC builds the discovery URL from the authority and always adds `/v2.0/`; the other services (`epr-backend`, `epr-frontend`, `epr-re-ex-admin-frontend`) take the whole discovery URL from env, so they can use the stub's root path — the stub is not the outlier. |
+| B2  | HTTPS enforcement      | oauth4webapi's `checkProtocol` throws on an `http://` discovery URL, and the PoC passed no `execute`/`useHttp` option, so a local `http://localhost:3010` authority was rejected.                                                 | The PoC passes `useHttp: !isProduction && authority.startsWith('http://')` — the HTTPS check stays on in production and is relaxed only for a local http IdP outside production.                                                                                                                                                                                         |
+| B3  | redirect_uri allowlist | The stub's `clients.js` only allowed `${callbackBaseUrl}/auth/callback` and `${callbackEprUrl}/auth/callback/entra`, not the PoC's `/signin-oidc` redirect URI, so `/authorize` rejected the request.                             | The stub's allowlist gained `${callbackEprUrl}/signin-oidc`. The allowlist is hardcoded in source, so this needs a stub change (follow-on).                                                                                                                                                                                                                              |
+| B4  | Sign-out route         | The PoC's sign-out redirects to `${authority}/oauth2/v2.0/logout`, but the stub only had `/{clientId}/logout`, so sign-out got a 404 and the stub session survived — a developer could not switch users without clearing cookies. | The stub gained a `logoutGetV2` route at `/oauth2/v2.0/logout` (no `clientId` parameter; the handler checks the redirect URI without it) and added `${callbackEprUrl}/signed-out` to `postLogoutRedirectURIs`. Live-verified 2026-12-30: sign in → `/logout` 302 → stub logout → `/signed-out` 200 → stub `/authorize` shows the login form again.                       |
+
+Not blockers, verified by reading the library code and running the flow: issuer validation (openid-client checks the ID-token `iss` against the discovery document's issuer, and the stub is self-consistent; the PoC's discovery URI contains `/.well-known/`, so `resolve=false` and the issuer-vs-URL check is skipped); PKCE (the stub's check is lenient — no challenge passes); client authentication (openid-client uses ClientSecretPost when the secret is a string, which the stub's token route reads from the request payload).
+
+### Offline local dev recipe
+
+To sign in to the proof of concept against the stub with no real Entra ID:
+
+1. Run the stub (`epr-re-ex-entra-stub`) on port 3010 (its default).
+2. Point the PoC at it with these env vars (`.env`, gitignored):
+
+```
+APP_BASE_URL=http://localhost:3000
+PORT=3000
+ENTRA_ID_AUTHORITY=http://localhost:3010
+ENTRA_ID_CLIENT_ID=clientId
+ENTRA_ID_CLIENT_SECRET=test
+ENTRA_ID_API_SCOPE=api://clientId/.default
+ENTRA_ID_CREDENTIAL_TYPE=secret
+ENTRA_ID_REQUIRED_ROLE=EPR.Regulator
+ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard
+```
+
+3. The four prototype fixes above must be present (stub: discovery path + redirect allowlist + sign-out route; PoC: conditional `useHttp`).
+4. Start the PoC with `npm run dev` and open `http://localhost:3000`. Do not use `npm start` or Docker Compose: both set `NODE_ENV=production`, which blocks an `http://` authority.
+5. Sign in as a stub user (password `pass`). The recipe points the two role vars at the stub's own roles, so the role check works against the stub: `ea@test.gov.uk` (role `EPR.Regulator`) opens `/claims` and `/user` but gets 403 on `/admin`; `standard.regulator@test.gov.uk` (role `Waste.Regulator.Standard`) opens `/claims` and `/admin`; `customer@test.gov.uk` (role `EPR.Customer`) gets 403 on all three.
+
 ## Design document and demo (Q9 and Q10)
 
-- **Q9, the living design document:** this document. A Markdown copy is in the proof-of-concept repo under `hld/` on `main`. The ticket asks for it to live on Confluence, so both teams can edit it and it outlives the proof-of-concept service, linked from AMCR-498. Each later ticket (AMCR-540, AMCR-594, AMCR-541) should update it.
-- **Q10, demo and agreement:** not done yet. Present this design to the wider team and record the agreement on AMCR-662. The proof of concept's `main` branch already has the sign-in code, confirmed working locally and on dev (not yet on test), so the demo can show the design working.
+- **Q9, the living design document:** done — this document lives on Confluence (page 6649251306), so both teams can edit it and it outlives the proof-of-concept service. A Markdown copy is in the proof-of-concept repo under `hld/` on `main`. Still to do: link it from AMCR-498. Each later ticket (AMCR-540, AMCR-594, AMCR-541) should update it.
+- **Q10, demo and agreement:** done — the design was shown to our team on 27 November (as ELSP-508) and to the regulator team the same week, and both were happy with it (Kevin Rogers, AMCR-662, 2026-12-01). The regulator team's questions are now tickets: session timeout and warning (ELSP-522), who signs in to ext-test and which tenant (ELSP-523), and a guide to adding our sign-in to an application (AMCR-542 Q9).
 
 ## Open points
 
@@ -493,9 +546,14 @@ Sign-in is confirmed working against `defradev` locally and on CDP dev. CDP test
 - [ ] Decide what Admin allows beyond allocating cases (app team, ELSP-526 Q9).
 - [ ] Confirm that up to 8 hours is fast enough for a removed role to take effect (ELSP-526 Q8).
 - [ ] Add token and role checks in the backend (backend team, ELSP-526 Q3).
-- [ ] Move this document to Confluence and link it from AMCR-498 (Q9).
-- [ ] Demo the design to the wider team and record the agreement on AMCR-662 (Q10).
+- [ ] Link the Confluence page (6649251306) from AMCR-498 (Q9; the move to Confluence is done).
+- [x] Demo the design to the wider team and record the agreement on AMCR-662 (Q10; shown 27 November as ELSP-508, Kevin Rogers 2026-12-01).
 - [ ] Raise and link follow-on tickets (AMCR-662 AC3), for example the remaining registration requests, test users and the Confluence move.
+- [x] Align the `epr-re-ex-entra-stub` stub-user roles with the PoC app roles — resolved with env, no code change: the offline recipe sets `ENTRA_ID_REQUIRED_ROLE=EPR.Regulator` / `ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard`, so the stub's own roles satisfy the app's role check (ELSP-530). Aligning the vocabularies in the stub source is optional (FO-4, JSON users/roles file).
+- [x] Serve the stub's OIDC discovery at the `/v2.0/.well-known/openid-configuration` path the PoC requests, allow the PoC's redirect URIs and add the sign-out route (ELSP-530, [epr-re-ex-entra-stub PR 370](https://github.com/DEFRA/epr-re-ex-entra-stub/pull/370)).
+- [ ] Make the stub's redirect_uri allowlist configurable, so a new service does not need a stub source change (ELSP-530, FO-2).
+- [ ] Decide the supported way for an EPR service to sign in against a local http IdP (`useHttp`) (ELSP-530).
+- [ ] Decide whether to wire the Entra stub into CI for end-to-end role tests (ELSP-530).
 
 ## Setting up the app registration
 

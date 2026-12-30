@@ -88,6 +88,8 @@ export const entraAuth = {
           oidc: {
             discoveryUri: `${authority.replace(/\/+$/, '')}/v2.0/.well-known/openid-configuration`,
             clientId,
+            useHttp:
+              !config.get('isProduction') && authority.startsWith('http://'),
             authProvider: authProvider(),
             scope: entraScopes(),
             loginCallbackUri: '/signin-oidc',
