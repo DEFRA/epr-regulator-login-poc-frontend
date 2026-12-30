@@ -275,6 +275,8 @@ ENTRA_ID_REQUIRED_ROLE=EPR.Regulator
 ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard
 ```
 
+Start the app with `npm run dev` and open `http://localhost:3000`. Do not use `npm start` or Docker Compose for this: both set `NODE_ENV=production`, which blocks an `http://` authority.
+
 The stub's client id is `clientId` and its users' password is `pass`. The stub's users carry the Re-Ex role vocabulary, not this app's `Platform.Demo.User` / `Platform.Demo.Admin`, so the recipe points the two role vars at the stub's own roles: `EPR.Regulator` (the user role) and `Waste.Regulator.Standard` (the admin role). With these, `ea@test.gov.uk` opens `/claims` and `/user` but gets 403 on `/admin`; `standard.regulator@test.gov.uk` opens `/claims` and `/admin`; `customer@test.gov.uk` (role `EPR.Customer`) gets 403 on all three (see the HLD section and the ELSP-530 follow-ups).
 
 ### Session timeout warning

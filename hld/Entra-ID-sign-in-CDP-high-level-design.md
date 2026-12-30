@@ -519,7 +519,8 @@ ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard
 ```
 
 3. The four prototype fixes above must be present (stub: discovery path + redirect allowlist + sign-out route; PoC: conditional `useHttp`).
-4. Sign in as a stub user (password `pass`). The recipe points the two role vars at the stub's own roles, so the role check works against the stub: `ea@test.gov.uk` (role `EPR.Regulator`) opens `/claims` and `/user` but gets 403 on `/admin`; `standard.regulator@test.gov.uk` (role `Waste.Regulator.Standard`) opens `/claims` and `/admin`; `customer@test.gov.uk` (role `EPR.Customer`) gets 403 on all three.
+4. Start the PoC with `npm run dev` and open `http://localhost:3000`. Do not use `npm start` or Docker Compose: both set `NODE_ENV=production`, which blocks an `http://` authority.
+5. Sign in as a stub user (password `pass`). The recipe points the two role vars at the stub's own roles, so the role check works against the stub: `ea@test.gov.uk` (role `EPR.Regulator`) opens `/claims` and `/user` but gets 403 on `/admin`; `standard.regulator@test.gov.uk` (role `Waste.Regulator.Standard`) opens `/claims` and `/admin`; `customer@test.gov.uk` (role `EPR.Customer`) gets 403 on all three.
 
 ## Design document and demo (Q9 and Q10)
 
@@ -549,7 +550,8 @@ Sign-in is confirmed working against `defradev` locally and on CDP dev. CDP test
 - [x] Demo the design to the wider team and record the agreement on AMCR-662 (Q10; shown 27 November as ELSP-508, Kevin Rogers 2026-12-01).
 - [ ] Raise and link follow-on tickets (AMCR-662 AC3), for example the remaining registration requests, test users and the Confluence move.
 - [x] Align the `epr-re-ex-entra-stub` stub-user roles with the PoC app roles — resolved with env, no code change: the offline recipe sets `ENTRA_ID_REQUIRED_ROLE=EPR.Regulator` / `ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard`, so the stub's own roles satisfy the app's role check (ELSP-530). Aligning the vocabularies in the stub source is optional (FO-4, JSON users/roles file).
-- [ ] Serve the stub's OIDC discovery at the `/v2.0/.well-known/openid-configuration` path that EPR clients request, and make its redirect_uri allowlist configurable (ELSP-530; the prototype patches are local-only).
+- [x] Serve the stub's OIDC discovery at the `/v2.0/.well-known/openid-configuration` path the PoC requests, allow the PoC's redirect URIs and add the sign-out route (ELSP-530, [epr-re-ex-entra-stub PR 370](https://github.com/DEFRA/epr-re-ex-entra-stub/pull/370)).
+- [ ] Make the stub's redirect_uri allowlist configurable, so a new service does not need a stub source change (ELSP-530, FO-2).
 - [ ] Decide the supported way for an EPR service to sign in against a local http IdP (`useHttp`) (ELSP-530).
 - [ ] Decide whether to wire the Entra stub into CI for end-to-end role tests (ELSP-530).
 
