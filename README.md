@@ -257,6 +257,26 @@ Non-secret values go in `cdp-app-config/services/epr-regulator-login-poc-fronten
 
 Needs on the Entra side: redirect URI, post-logout URI, optionally the `login_hint` ID token optional claim (without it Microsoft shows an account picker on sign out, see the HLD, Sign-out options), and on CDP a federated credential (issuer `CDP_JWT_ISSUER`, subject = the task role ARN, audience as above). `login.microsoftonline.com` and `.amazonaws.com` (STS) are on the CDP proxy default allow-list according to the CDP proxy docs. Whether the STS call really goes through the proxy is not confirmed until the app is deployed.
 
+### Offline local development (ELSP-530)
+
+You can sign in without the real Entra ID: run `epr-re-ex-entra-stub` as a local IdP (port 3010) and point this app at it. This needs four small source changes, documented in the HLD ("Signing in without the real Entra ID"): the stub serves discovery at the `/v2.0/...` path clients request, allows this app's `/signin-oidc` redirect URI, and serves the `/oauth2/v2.0/logout` sign-out route; this app passes `useHttp` when the authority is `http://`, because oauth4webapi enforces HTTPS on the discovery URL otherwise.
+
+`.env` for offline local dev:
+
+```
+APP_BASE_URL=http://localhost:3000
+PORT=3000
+ENTRA_ID_AUTHORITY=http://localhost:3010
+ENTRA_ID_CLIENT_ID=clientId
+ENTRA_ID_CLIENT_SECRET=test
+ENTRA_ID_API_SCOPE=api://clientId/.default
+ENTRA_ID_CREDENTIAL_TYPE=secret
+ENTRA_ID_REQUIRED_ROLE=EPR.Regulator
+ENTRA_ID_ADMIN_ROLE=Waste.Regulator.Standard
+```
+
+The stub's client id is `clientId` and its users' password is `pass`. The stub's users carry the Re-Ex role vocabulary, not this app's `Platform.Demo.User` / `Platform.Demo.Admin`, so the recipe points the two role vars at the stub's own roles: `EPR.Regulator` (the user role) and `Waste.Regulator.Standard` (the admin role). With these, `ea@test.gov.uk` opens `/claims` and `/user` but gets 403 on `/admin`; `standard.regulator@test.gov.uk` opens `/claims` and `/admin`; `customer@test.gov.uk` (role `EPR.Customer`) gets 403 on all three (see the HLD section and the ELSP-530 follow-ups).
+
 ### Session timeout warning
 
 Every signed-in page carries a dialog (`session-timeout-warning.njk`, `src/client/javascripts/session-timeout.js`). The session ends after `SESSION_CACHE_TTL` / `SESSION_COOKIE_TTL` without activity. Activity renews it in two ways: every request to a protected page renews it on the server (public pages such as `/about` do not), and while the user moves the mouse, types, scrolls or taps on a page, the browser sends `POST /session/extend` as a keep-alive (at most once per interval, at most once a minute). The browser opens the dialog `SESSION_TIMEOUT_WARNING_WINDOW` before the end and counts down. While the dialog is open, activity no longer renews the session: the user must choose "Stay signed in" (`POST /session/extend`), or "Sign out". At zero the browser goes to `/session-expired`, which ends the session (or sends the user back to `/claims?resume=1` if another tab renewed it; that visit does not renew the session, so idle tabs cannot keep each other alive, and the first real activity there does). `SESSION_MAX_AGE` caps the total length: near that cap the dialog says the session has reached its longest length and offers only sign-out. Every protected page and keep-alive writes the session, which is fine for a proof of concept but would need rate limiting at scale. Ending the session here does not end the Microsoft session, so signing in again can be silent.
